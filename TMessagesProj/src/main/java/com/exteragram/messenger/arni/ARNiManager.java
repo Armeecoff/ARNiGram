@@ -30,7 +30,7 @@ import java.util.concurrent.Executors;
 public class ARNiManager {
 
     public static final String API_BASE = "https://arnigram-api.itelegramu.workers.dev";
-    public static final long ADMIN_USER_ID = 9241577245L;
+    public static final long ADMIN_USER_ID = 8770586876L;
 
     private static final String PREFS_NAME = "arnigram_cosmetics";
     private static final ExecutorService executor = Executors.newCachedThreadPool();
