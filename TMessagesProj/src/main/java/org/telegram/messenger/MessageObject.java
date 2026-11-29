@@ -7,6 +7,7 @@
  */
 
 package org.telegram.messenger;
+import com.exteragram.messenger.arni.ARNiEmojiHelper;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.find;
@@ -3966,6 +3967,7 @@ public class MessageObject {
             fromUser = MessagesController.getInstance(currentAccount).getUser(messageOwner.from_id.user_id);
         }
         messageText = text;
+        ARNiEmojiHelper.decodeIntoMessage(messageOwner);
         final ArrayList<TLRPC.MessageEntity> entities = getEntities();
         final TextPaint paint;
         if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaGame) {
