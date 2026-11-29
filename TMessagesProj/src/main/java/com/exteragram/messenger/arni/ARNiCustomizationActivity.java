@@ -2,6 +2,7 @@ package com.exteragram.messenger.arni;
 
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.text.InputType;
 import android.view.Gravity;
@@ -37,28 +38,54 @@ public class ARNiCustomizationActivity extends BaseFragment {
     private long currentUserId;
 
     private static final String[] PROMO_TYPES = {
-            "badge_emoji",       // Премиум эмодзи (document_id)
-            "badge_image",       // Картинка-значок (URL PNG/GIF)
             "banner_photo",      // Фото-баннер профиля (URL)
             "banner_video",      // Видео-баннер профиля (URL MP4)
-            "theme",             // Тема (.attheme URL)
-            "avatar_frame",      // Рамка аватарки (цвет или URL)
-            "name_gradient",     // Градиент ника (#9B51E0,#FF007F)
-            "custom_tag",        // Тег рядом с ником (VIP|#FF007F)
-            "profile_particles"  // Частицы (snow/stars/hearts)
+            "name_gradient",     // Градиент ника (#HEX1,#HEX2,... или rainbow)
+            "profile_particles", // Частицы (snow/stars/hearts/sakura/fire/rain/matrix/sparkles)
+            "avatar_frame",      // Рамка аватарки (#HEX или rainbow)
+            "custom_tag",        // Тег профиля (ТЕКСТ|#HEX)
+            "badge_emoji",       // Премиум эмодзи (document_id)
+            "badge_image",       // Картинка-значок (URL PNG/GIF)
+            "theme"              // Тема (.attheme URL)
     };
 
     private static final String[] PROMO_TYPE_LABELS = {
-            "Эмодзи-значок (Telegram ID)",
-            "Картинка-значок (URL)",
             "Фото-баннер профиля (URL)",
             "Видео-баннер профиля (URL MP4)",
-            "Уникальная тема (.attheme URL)",
-            "Рамка аватарки (цвет/URL)",
-            "Градиент ника (#HEX1,#HEX2)",
-            "Кастомный тег (ТЕКСТ|#HEX)",
-            "Частицы в профиле (snow/stars)"
+            "Градиент ника (#HEX1,#HEX2 или rainbow)",
+            "Частицы профиля (snow/stars/hearts/sakura/fire/rain/matrix/sparkles)",
+            "Рамка аватарки (#HEX или rainbow)",
+            "Тег профиля (ТЕКСТ|#HEX)",
+            "Эмодзи-значок (Telegram ID)",
+            "Картинка-значок (URL)",
+            "Тема (.attheme URL)"
     };
+
+    private static String getTypeDisplayName(String type) {
+        if (type == null) return "Предмет";
+        switch (type) {
+            case "banner_photo":
+                return "Фото-баннер";
+            case "banner_video":
+                return "Видео-баннер";
+            case "name_gradient":
+                return "Градиент ника";
+            case "profile_particles":
+                return "Частицы профиля";
+            case "avatar_frame":
+                return "Рамка аватарки";
+            case "custom_tag":
+                return "Тег профиля";
+            case "badge_emoji":
+                return "Эмодзи-значок";
+            case "badge_image":
+                return "Картинка-значок";
+            case "theme":
+                return "Тема оформления";
+            default:
+                return type;
+        }
+    }
 
     @Override
     public View createView(Context context) {
@@ -120,7 +147,7 @@ public class ARNiCustomizationActivity extends BaseFragment {
         invCard.addView(inventoryContainer);
         root.addView(invCard);
 
-        // --- БЛОК 3: АДМИН-ПАНЕЛЬ (ТОЛЬКО ДЛЯ ТВОЕГО ID) ---
+        // --- БЛОК 3: АДМИН-ПАНЕЛЬ (ТОЛЬКО ДЛЯ АДМИНА) ---
         if (ARNiManager.isAdmin(currentAccount)) {
             LinearLayout adminCard = createCard(context);
             adminCard.addView(createSectionTitle(context, "Админ-панель: Создать промокод"));
@@ -138,10 +165,10 @@ public class ARNiCustomizationActivity extends BaseFragment {
             typeSpinner.setAdapter(adapter);
             adminCard.addView(typeSpinner);
 
-            EditText titleInput = createInput(context, "Название награды (например, Неоновый ник)");
+            EditText titleInput = createInput(context, "Название награды (например, Радужный ник)");
             adminCard.addView(titleInput);
 
-            EditText valueInput = createInput(context, "Значение (ID эмодзи / URL фото, видео / #HEX)");
+            EditText valueInput = createInput(context, "Значение (URL / #HEX1,#HEX2 / rainbow / snow)");
             adminCard.addView(valueInput);
 
             EditText limitInput = createInput(context, "Лимит активаций (0 = безлимит)");
@@ -207,9 +234,12 @@ public class ARNiCustomizationActivity extends BaseFragment {
                 return;
             }
 
+            // Поддерживаем оба формата ответа сервера: { user: { ... } } и плоский { inventory: [...], equipped: {...} }
             JSONObject user = data.optJSONObject("user");
-            JSONArray inv = user != null ? user.optJSONArray("inventory") : null;
-            JSONObject equipped = user != null ? user.optJSONObject("equipped") : new JSONObject();
+            JSONObject source = user != null ? user : data;
+            JSONArray inv = source.optJSONArray("inventory");
+            JSONObject equipped = source.optJSONObject("equipped");
+            if (equipped == null) equipped = new JSONObject();
 
             if (inv == null || inv.length() == 0) {
                 TextView empty = new TextView(context);
@@ -219,30 +249,66 @@ public class ARNiCustomizationActivity extends BaseFragment {
                 return;
             }
 
+            final JSONObject finalEquipped = equipped;
             for (int i = 0; i < inv.length(); i++) {
                 JSONObject item = inv.optJSONObject(i);
                 if (item == null) continue;
                 String type = item.optString("type");
                 String title = item.optString("title");
                 String value = item.optString("value");
-                boolean isEquipped = equipped != null && value.equals(equipped.optString(type, ""));
+                boolean isEquipped = value.equals(finalEquipped.optString(type, ""));
+
+                if (i > 0) {
+                    View divider = new View(context);
+                    divider.setBackgroundColor(Theme.getColor(Theme.key_divider));
+                    LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, 1);
+                    dlp.topMargin = AndroidUtilities.dp(4);
+                    dlp.bottomMargin = AndroidUtilities.dp(4);
+                    inventoryContainer.addView(divider, dlp);
+                }
 
                 LinearLayout row = new LinearLayout(context);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(8));
 
-                TextView tv = new TextView(context);
-                tv.setText(title + "\n(" + type + ")");
-                tv.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-                tv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-                row.addView(tv);
+                LinearLayout textCol = new LinearLayout(context);
+                textCol.setOrientation(LinearLayout.VERTICAL);
+                textCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+                TextView titleView = new TextView(context);
+                titleView.setText(title.isEmpty() ? getTypeDisplayName(type) : title);
+                titleView.setTextSize(15);
+                titleView.setTypeface(Typeface.DEFAULT_BOLD);
+                titleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+                textCol.addView(titleView);
+
+                TextView typeView = new TextView(context);
+                typeView.setText(getTypeDisplayName(type) + (isEquipped ? " • Активно" : ""));
+                typeView.setTextSize(12);
+                typeView.setTextColor(isEquipped
+                        ? 0xFF4CAF50
+                        : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+                textCol.addView(typeView);
+
+                row.addView(textCol);
 
                 Button toggleBtn = createButton(context, isEquipped ? "Снять" : "Надеть", isEquipped ? 0xFF607D8B : 0xFF4CAF50);
+                LinearLayout.LayoutParams btnLp = (LinearLayout.LayoutParams) toggleBtn.getLayoutParams();
+                btnLp.topMargin = 0;
                 toggleBtn.setOnClickListener(v -> {
                     toggleBtn.setEnabled(false);
+                    boolean replacingBanner = !isEquipped && (
+                            ("banner_photo".equals(type) && !finalEquipped.optString("banner_video", "").isEmpty()) ||
+                            ("banner_video".equals(type) && !finalEquipped.optString("banner_photo", "").isEmpty())
+                    );
+
                     ARNiManager.equipItem(currentUserId, type, isEquipped ? null : value, title, (eqOk, eqData, eqErr) -> {
                         if (eqOk) {
+                            if (replacingBanner) {
+                                Toast.makeText(context, "Предыдущий баннер автоматически снят", Toast.LENGTH_SHORT).show();
+                            }
                             loadInventory(context);
                         } else {
                             toggleBtn.setEnabled(true);
@@ -255,6 +321,7 @@ public class ARNiCustomizationActivity extends BaseFragment {
                 if ("name_gradient".equals(type)) {
                     Button chatBtn = createButton(context, "На канал", 0xFF9B51E0);
                     LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) chatBtn.getLayoutParams();
+                    lp.topMargin = 0;
                     lp.leftMargin = AndroidUtilities.dp(6);
                     chatBtn.setOnClickListener(v -> showOwnedChatsDialog(context, value));
                     row.addView(chatBtn);
@@ -328,6 +395,7 @@ public class ARNiCustomizationActivity extends BaseFragment {
         TextView tv = new TextView(context);
         tv.setText(text);
         tv.setTextSize(16);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
         tv.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader));
         tv.setPadding(0, 0, 0, AndroidUtilities.dp(8));
         return tv;
