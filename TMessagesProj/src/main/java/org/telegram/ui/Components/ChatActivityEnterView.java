@@ -8205,7 +8205,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                             }
                         }
 
-                        if (emoji == null || !MessageObject.isFreeEmoji(emoji)) {
+                     if (false && (emoji == null || !MessageObject.isFreeEmoji(emoji))) {
                             BulletinFactory.of(parentFragment)
                                     .createEmojiBulletin(
                                             emoji,
