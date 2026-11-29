@@ -5,17 +5,14 @@ import org.telegram.tgnet.TLRPC;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 
 public class ARNiEmojiHelper {
 
     private static final String PREFIX = "\u2063\u2060";
     private static final String SUFFIX = "\u2060\u2063";
+    private static final String TAIL_GUARD = "\u2800";
     private static final char[] DIGITS = {'\u200B', '\u200C', '\u200D', '\u2062'};
 
-    /**
-     * Кодирует document_id в невидимую последовательность символов.
-     */
     public static String encodeId(long documentId) {
         StringBuilder sb = new StringBuilder(PREFIX);
         long v = documentId;
@@ -34,9 +31,6 @@ public class ARNiEmojiHelper {
         return sb.toString();
     }
 
-    /**
-     * Декодирует невидимую последовательность обратно в document_id.
-     */
     public static long decodeId(String encoded) {
         long result = 0;
         for (int i = 0; i < encoded.length(); i++) {
@@ -54,10 +48,6 @@ public class ARNiEmojiHelper {
         return result;
     }
 
-    /**
-     * Вызывается перед отправкой сообщения: если у пользователя нет Premium,
-     * вшивает ID каждого кастомного эмодзи сразу после базового эмодзи.
-     */
     public static String encodeForNonPremium(int currentAccount, String text, ArrayList<TLRPC.MessageEntity> entities) {
         if (text == null || entities == null || entities.isEmpty()) return text;
         if (UserConfig.getInstance(currentAccount).isPremium()) return text;
@@ -70,7 +60,6 @@ public class ARNiEmojiHelper {
         }
         if (customEmojis.isEmpty()) return text;
 
-        // Сортируем с конца, чтобы вставки не сбивали позиции предыдущих эмодзи
         Collections.sort(customEmojis, (a, b) -> Integer.compare(b.offset, a.offset));
 
         StringBuilder sb = new StringBuilder(text);
@@ -79,9 +68,11 @@ public class ARNiEmojiHelper {
             if (insertPos < 0 || insertPos > sb.length()) continue;
 
             String encoded = encodeId(ce.document_id);
+            if (insertPos == sb.length()) {
+                encoded += TAIL_GUARD;
+            }
             sb.insert(insertPos, encoded);
 
-            // Сдвигаем остальные entities, которые идут правее места вставки
             int shift = encoded.length();
             for (TLRPC.MessageEntity other : entities) {
                 if (other == ce) continue;
@@ -96,10 +87,6 @@ public class ARNiEmojiHelper {
         return sb.toString();
     }
 
-    /**
-     * Вызывается при разборе входящего/исходящего сообщения:
-     * находит невидимые коды и добавляет TL_messageEntityCustomEmoji для отрисовки.
-     */
     public static void decodeIntoMessage(TLRPC.Message message) {
         if (message == null || message.message == null || !message.message.contains(PREFIX)) return;
 
@@ -116,6 +103,10 @@ public class ARNiEmojiHelper {
             if (end == -1) break;
 
             int blockEnd = end + SUFFIX.length();
+            if (blockEnd < text.length() && text.charAt(blockEnd) == TAIL_GUARD.charAt(0)) {
+                blockEnd++;
+            }
+
             String payload = text.substring(start + PREFIX.length(), end);
             long docId = decodeId(payload);
 
@@ -143,9 +134,6 @@ public class ARNiEmojiHelper {
         }
     }
 
-    /**
-     * Находит начало базового эмодзи (включая суррогатные пары и variation selector \uFE0F).
-     */
     private static int findEmojiStart(String text, int beforeIndex) {
         int i = beforeIndex;
         if (i > 0 && text.charAt(i - 1) == '\uFE0F') {
