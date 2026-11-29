@@ -8258,15 +8258,12 @@ public class MessageObject {
     }
 
     public ArrayList<TLRPC.MessageEntity> getEntities() {
-        if (messageOwner == null) return null;
-        if (summarized) {
-            if (translated && messageOwner.translatedSummaryText != null) {
-                return messageOwner.translatedSummaryText.entities;
-            } else if (messageOwner.summaryText != null) {
-                return messageOwner.summaryText.entities;
-            }
-            return null;
+        ARNiEmojiHelper.decodeIntoMessage(messageOwner);
+        if (messageOwner != null) {
+            return messageOwner.entities;
         }
+        return null;
+    }
         if (translated) {
             if (messageOwner.voiceTranscriptionOpen) {
                 return messageOwner.translatedVoiceTranscription != null ? messageOwner.translatedVoiceTranscription.entities : null;
