@@ -18,11 +18,18 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.DialogObject;
+import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
+import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBar;
+import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class ARNiCustomizationActivity extends BaseFragment {
 
@@ -244,9 +251,61 @@ public class ARNiCustomizationActivity extends BaseFragment {
                     });
                 });
                 row.addView(toggleBtn);
+
+                if ("name_gradient".equals(type)) {
+                    Button chatBtn = createButton(context, "На канал", 0xFF9B51E0);
+                    LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) chatBtn.getLayoutParams();
+                    lp.leftMargin = AndroidUtilities.dp(6);
+                    chatBtn.setOnClickListener(v -> showOwnedChatsDialog(context, value));
+                    row.addView(chatBtn);
+                }
+
                 inventoryContainer.addView(row);
             }
         });
+    }
+
+    private void showOwnedChatsDialog(Context context, String gradientValue) {
+        MessagesController mc = MessagesController.getInstance(currentAccount);
+        List<TLRPC.Chat> ownedChats = new ArrayList<>();
+
+        for (TLRPC.Dialog dialog : mc.getAllDialogs()) {
+            if (DialogObject.isChatDialog(dialog.id)) {
+                TLRPC.Chat chat = mc.getChat(-dialog.id);
+                if (chat != null && chat.creator) {
+                    ownedChats.add(chat);
+                }
+            }
+        }
+
+        if (ownedChats.isEmpty()) {
+            Toast.makeText(context, "У вас нет каналов или групп, где вы владелец", Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        CharSequence[] items = new CharSequence[ownedChats.size()];
+        for (int i = 0; i < ownedChats.size(); i++) {
+            TLRPC.Chat c = ownedChats.get(i);
+            String current = ARNiManager.getEquippedValue(-Math.abs(c.id), "name_gradient");
+            boolean isSet = gradientValue.equals(current);
+            items[i] = (isSet ? "✓ " : "") + c.title + (isSet ? " (нажмите, чтобы снять)" : "");
+        }
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(context);
+        builder.setTitle("Выберите свой канал / группу");
+        builder.setItems(items, (dialog, which) -> {
+            TLRPC.Chat selected = ownedChats.get(which);
+            String current = ARNiManager.getEquippedValue(-Math.abs(selected.id), "name_gradient");
+            boolean isSet = gradientValue.equals(current);
+            ARNiManager.equipChatGradient(currentUserId, selected.id, isSet ? null : gradientValue, (ok, data, err) -> {
+                if (ok) {
+                    Toast.makeText(context, isSet ? "Градиент снят с " + selected.title : "Градиент установлен на " + selected.title, Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(context, "Ошибка: " + err, Toast.LENGTH_LONG).show();
+                }
+            });
+        });
+        showDialog(builder.create());
     }
 
     private LinearLayout createCard(Context context) {
