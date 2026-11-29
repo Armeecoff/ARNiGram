@@ -2,6 +2,15 @@ name: Build ARNiGram APK
 
 on:
   workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Тип сборки (Debug — быстро для тестов, Release — финал)'
+        required: true
+        default: 'Debug'
+        type: choice
+        options:
+          - Debug
+          - Release
 
 jobs:
   build:
@@ -24,6 +33,19 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Cache C++ (.cxx)
+        uses: actions/cache@v4
+        with:
+          path: |
+            TMessagesProj/.cxx
+            TMessagesProj/build/intermediates/cxx
+          key: cxx-${{ runner.os }}-${{ inputs.build_type }}-${{ hashFiles('TMessagesProj/jni/CMakeLists.txt', 'TMessagesProj/build.gradle') }}
+          restore-keys: |
+            cxx-${{ runner.os }}-${{ inputs.build_type }}-
+
       - name: Decode Keystore
         run: |
           mkdir -p TMessagesProj/config
@@ -41,12 +63,14 @@ jobs:
           EOF
 
       - name: Build APK (arm64)
+        env:
+          GRADLE_OPTS: "-Xmx4g -XX:+UseParallelGC"
         run: |
           chmod +x gradlew
-          ./gradlew assembleFullArm64Release
+          ./gradlew assembleFullArm64${{ inputs.build_type }} --build-cache --parallel
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ARNiGram-APK
+          name: ARNiGram-APK-${{ inputs.build_type }}
           path: TMessagesProj/build/outputs/apk/**/*.apk
