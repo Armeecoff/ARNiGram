@@ -21,13 +21,18 @@ jobs:
 
       - name: Decode Keystore
         run: |
+          mkdir -p TMessagesProj/config
           echo "${{ secrets.KEYSTORE }}" | base64 -d > TMessagesProj/config/release.keystore
 
-      - name: Create local.properties
+      - name: Create API_KEYS and local.properties
         run: |
-          cat <<EOF > local.properties
+          cat <<EOF > API_KEYS
           APP_ID=${{ secrets.APP_ID }}
-          APP_HASH=${{ secrets.APP_HASH }}
+          APP_HASH="${{ secrets.APP_HASH }}"
+          MAPS_V2_API=dummy
+          EOF
+
+          cat <<EOF > local.properties
           RELEASE_KEY_STORE=TMessagesProj/config/release.keystore
           RELEASE_KEY_STORE_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS=${{ secrets.KEY_ALIAS }}
