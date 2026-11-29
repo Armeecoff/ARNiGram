@@ -9,10 +9,12 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Shader;
 import android.graphics.SurfaceTexture;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.MediaPlayer;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Gravity;
 import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
@@ -31,6 +33,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Random;
 import java.util.Set;
@@ -44,15 +47,19 @@ public class ARNiProfileEffects {
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
     private static final Set<Long> requestedIds = ConcurrentHashMap.newKeySet();
 
+    private static final int[] RAINBOW_COLORS = {
+            0xFFFF3B30, 0xFFFF9500, 0xFFFFCC00, 0xFF34C759, 0xFF007AFF, 0xFFAF52DE
+    };
+
     /**
-     * Контейнер для шапки профиля: фото-баннер / видео-баннер + частицы.
+     * Контейнер для шапки профиля: фото-баннер / видео-баннер + частицы + тег.
      */
     public static class BannerOverlayView extends FrameLayout {
         private ImageView photoView;
         private TextureView videoView;
         private MediaPlayer mediaPlayer;
         private ParticlesView particlesView;
-        private long boundUserId = -1;
+        private long boundUserId = 0;
 
         public BannerOverlayView(Context context) {
             super(context);
@@ -61,7 +68,7 @@ public class ARNiProfileEffects {
         }
 
         public void bindUser(long userId) {
-            if (userId <= 0) return;
+            if (userId == 0) return;
             boundUserId = userId;
             applyCached(userId);
 
@@ -84,21 +91,34 @@ public class ARNiProfileEffects {
             String photoUrl = ARNiManager.getEquippedValue(userId, "banner_photo");
             String particles = ARNiManager.getEquippedValue(userId, "profile_particles");
 
+            boolean hasBanner = false;
             if (videoUrl != null && !videoUrl.isEmpty()) {
                 setupVideoBanner(videoUrl);
+                hasBanner = true;
             } else if (photoUrl != null && !photoUrl.isEmpty()) {
                 setupPhotoBanner(photoUrl);
+                hasBanner = true;
             }
 
-            if ((videoUrl != null && !videoUrl.isEmpty()) || (photoUrl != null && !photoUrl.isEmpty())) {
+            if (hasBanner) {
                 View scrim = new View(getContext());
-                scrim.setBackgroundColor(0x55000000);
+                scrim.setBackgroundColor(0x44000000);
                 addView(scrim, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
             }
 
             if (particles != null && !particles.isEmpty()) {
                 particlesView = new ParticlesView(getContext(), particles);
                 addView(particlesView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            }
+
+            // Отображение тега в нижней части шапки профиля
+            TextView tagView = createCustomTagView(getContext(), userId);
+            if (tagView != null) {
+                LayoutParams lp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+                lp.gravity = Gravity.BOTTOM | Gravity.START;
+                lp.leftMargin = AndroidUtilities.dp(16);
+                lp.bottomMargin = AndroidUtilities.dp(10);
+                addView(tagView, lp);
             }
         }
 
@@ -114,6 +134,9 @@ public class ARNiProfileEffects {
                     mainHandler.post(() -> {
                         if (photoView != null) photoView.setImageBitmap(bmp);
                     });
+                } else {
+                    // Удаляем битый файл из кэша
+                    file.delete();
                 }
             });
         }
@@ -163,9 +186,15 @@ public class ARNiProfileEffects {
                 mediaPlayer.setSurface(surface);
                 mediaPlayer.setLooping(true);
                 mediaPlayer.setVolume(0f, 0f);
+                mediaPlayer.setOnErrorListener((mp, what, extra) -> {
+                    videoFile.delete();
+                    return true;
+                });
                 mediaPlayer.setOnPreparedListener(MediaPlayer::start);
                 mediaPlayer.prepareAsync();
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+                videoFile.delete();
+            }
         }
 
         public void releaseVideo() {
@@ -186,8 +215,8 @@ public class ARNiProfileEffects {
     }
 
     /**
-     * Универсальный градиент для SimpleTextView (профиль юзера/канала, шапка чата).
-     * Для юзера передаётся +userId, для канала/группы — -chatId.
+     * Универсальный градиент для SimpleTextView (профиль, настройки, шапка чата/канала).
+     * Поддерживает 2+ цветов (#FF0000,#00FF00,#0000FF) и "rainbow".
      */
     public static void applyNameGradient(SimpleTextView nameView, long dialogId) {
         if (nameView == null || dialogId == 0) return;
@@ -200,7 +229,7 @@ public class ARNiProfileEffects {
             return;
         }
 
-        if (value == null || !value.contains(",")) {
+        if (!isValidGradient(value)) {
             nameView.getPaint().setShader(null);
             nameView.invalidate();
             return;
@@ -213,8 +242,7 @@ public class ARNiProfileEffects {
     }
 
     /**
-     * Универсальный градиент для Paint (список чатов DialogCell, имена в сообщениях ChatMessageCell).
-     * Возвращает true, если градиент применён.
+     * Универсальный градиент для Paint (список чатов DialogCell, имена в сообщениях).
      */
     public static boolean applyPaintGradient(Paint paint, long dialogId, float width) {
         if (paint == null || dialogId == 0) return false;
@@ -229,7 +257,7 @@ public class ARNiProfileEffects {
             return false;
         }
 
-        if (value == null || !value.contains(",")) {
+        if (!isValidGradient(value)) {
             return false;
         }
 
@@ -241,15 +269,55 @@ public class ARNiProfileEffects {
         return false;
     }
 
+    private static boolean isValidGradient(String value) {
+        if (value == null) return false;
+        String v = value.trim();
+        return v.equalsIgnoreCase("rainbow") || v.contains(",");
+    }
+
     private static Shader createGradientShader(String value, float width) {
         try {
-            String[] parts = value.split(",");
-            int c1 = Color.parseColor(parts[0].trim());
-            int c2 = Color.parseColor(parts[1].trim());
-            return new LinearGradient(0, 0, width, 0, c1, c2, Shader.TileMode.CLAMP);
+            String trimmed = value.trim();
+            if (trimmed.equalsIgnoreCase("rainbow")) {
+                return new LinearGradient(0, 0, width, 0, RAINBOW_COLORS, null, Shader.TileMode.CLAMP);
+            }
+            String[] parts = trimmed.split(",");
+            ArrayList<Integer> list = new ArrayList<>();
+            for (String p : parts) {
+                String c = p.trim();
+                if (!c.isEmpty()) {
+                    list.add(Color.parseColor(c));
+                }
+            }
+            if (list.size() < 2) return null;
+            int[] colors = new int[list.size()];
+            for (int i = 0; i < list.size(); i++) {
+                colors[i] = list.get(i);
+            }
+            return new LinearGradient(0, 0, width, 0, colors, null, Shader.TileMode.CLAMP);
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /**
+     * Применяет цветную рамку (avatar_frame) к View аватарки.
+     */
+    public static void applyAvatarFrame(View avatarContainer, long userId) {
+        if (avatarContainer == null || userId == 0) return;
+        String raw = ARNiManager.getEquippedValue(userId, "avatar_frame");
+        if (raw == null || raw.trim().isEmpty()) {
+            avatarContainer.setForeground(null);
+            return;
+        }
+        try {
+            int color = raw.trim().equalsIgnoreCase("rainbow") ? 0xFFFF007F : Color.parseColor(raw.trim());
+            GradientDrawable border = new GradientDrawable();
+            border.setShape(GradientDrawable.OVAL);
+            border.setColor(Color.TRANSPARENT);
+            border.setStroke(AndroidUtilities.dp(3), color);
+            avatarContainer.setForeground(border);
+        } catch (Exception ignored) {}
     }
 
     /**
@@ -261,6 +329,8 @@ public class ARNiProfileEffects {
 
         String[] parts = raw.split("\\|");
         String text = parts[0].trim();
+        if (text.isEmpty()) return null;
+
         int bgColor = 0xFF7B61FF;
         if (parts.length > 1) {
             try {
@@ -271,14 +341,16 @@ public class ARNiProfileEffects {
         TextView tag = new TextView(context);
         tag.setText(text);
         tag.setTextColor(Color.WHITE);
+        tag.setTypeface(Typeface.DEFAULT_BOLD);
         tag.setTextSize(11);
-        int ph = AndroidUtilities.dp(7);
-        int pv = AndroidUtilities.dp(2);
+        int ph = AndroidUtilities.dp(8);
+        int pv = AndroidUtilities.dp(3);
         tag.setPadding(ph, pv, ph, pv);
 
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(bgColor);
-        bg.setCornerRadius(AndroidUtilities.dp(6));
+        bg.setCornerRadius(AndroidUtilities.dp(8));
+        bg.setStroke(AndroidUtilities.dp(1), 0x44FFFFFF);
         tag.setBackground(bg);
         return tag;
     }
@@ -289,40 +361,62 @@ public class ARNiProfileEffects {
 
     private static void downloadToCache(String urlStr, String ext, FileCallback cb) {
         mediaExecutor.execute(() -> {
+            File tmp = null;
             try {
                 File dir = new File(ApplicationLoader.getFilesDirFixed(), "arni_media");
                 if (!dir.exists()) dir.mkdirs();
                 File out = new File(dir, "m_" + Math.abs(urlStr.hashCode()) + ext);
-                if (out.exists() && out.length() > 0) {
+                if (out.exists() && out.length() > 100) {
                     cb.onReady(out);
                     return;
                 }
+
                 HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
+                conn.setInstanceFollowRedirects(true);
+                conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Android 14; Mobile) ARNiGram/1.0");
                 conn.setConnectTimeout(15000);
-                conn.setReadTimeout(15000);
-                try (InputStream is = conn.getInputStream(); FileOutputStream fos = new FileOutputStream(out)) {
+                conn.setReadTimeout(20000);
+
+                int code = conn.getResponseCode();
+                if (code != HttpURLConnection.HTTP_OK) {
+                    cb.onReady(null);
+                    return;
+                }
+
+                tmp = new File(dir, "tmp_" + Math.abs(urlStr.hashCode()) + ext);
+                try (InputStream is = conn.getInputStream(); FileOutputStream fos = new FileOutputStream(tmp)) {
                     byte[] buf = new byte[8192];
                     int len;
-                    while ((len = is.read(buf)) != -1) fos.write(buf, 0, len);
+                    while ((len = is.read(buf)) != -1) {
+                        fos.write(buf, 0, len);
+                    }
                 }
-                cb.onReady(out);
+
+                if (tmp.length() > 100 && tmp.renameTo(out)) {
+                    cb.onReady(out);
+                } else {
+                    tmp.delete();
+                    cb.onReady(null);
+                }
             } catch (Exception e) {
+                if (tmp != null) tmp.delete();
                 cb.onReady(null);
             }
         });
     }
 
     /**
-     * Лёгкий слой с падающими частицами (snow / stars / hearts).
+     * Слой частиц: snow, stars, hearts, sakura, fire, rain, matrix, sparkles.
      */
     private static class ParticlesView extends View {
         private final String mode;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Random rnd = new Random();
-        private final float[] px = new float[28];
-        private final float[] py = new float[28];
-        private final float[] speed = new float[28];
-        private final float[] size = new float[28];
+        private final float[] px = new float[32];
+        private final float[] py = new float[32];
+        private final float[] speed = new float[32];
+        private final float[] size = new float[32];
+        private final float[] phase = new float[32];
         private boolean inited = false;
 
         ParticlesView(Context context, String mode) {
@@ -335,8 +429,9 @@ public class ARNiProfileEffects {
             for (int i = 0; i < px.length; i++) {
                 px[i] = rnd.nextFloat() * w;
                 py[i] = rnd.nextFloat() * h;
-                speed[i] = AndroidUtilities.dp(0.8f) + rnd.nextFloat() * AndroidUtilities.dp(1.8f);
+                speed[i] = AndroidUtilities.dp(0.9f) + rnd.nextFloat() * AndroidUtilities.dp(2.0f);
                 size[i] = AndroidUtilities.dp(4) + rnd.nextFloat() * AndroidUtilities.dp(8);
+                phase[i] = rnd.nextFloat() * 6.28f;
             }
             inited = true;
         }
@@ -349,23 +444,67 @@ public class ARNiProfileEffects {
             if (w == 0 || h == 0) return;
             if (!inited) initParticles(w, h);
 
+            boolean isFire = "fire".equals(mode);
+            boolean isRain = "rain".equals(mode);
+
             for (int i = 0; i < px.length; i++) {
-                py[i] += speed[i];
-                if (py[i] > h + size[i]) {
-                    py[i] = -size[i];
-                    px[i] = rnd.nextFloat() * w;
-                }
-                if ("hearts".equals(mode)) {
-                    paint.setColor(0xCCFF4081);
-                    paint.setTextSize(size[i] * 1.6f);
-                    canvas.drawText("♥", px[i], py[i], paint);
-                } else if ("stars".equals(mode)) {
-                    paint.setColor(0xDDFFD54F);
-                    paint.setTextSize(size[i] * 1.6f);
-                    canvas.drawText("✦", px[i], py[i], paint);
+                if (isFire) {
+                    py[i] -= speed[i] * 1.1f;
+                    px[i] += (float) Math.sin(py[i] * 0.04f + phase[i]) * 0.8f;
+                    if (py[i] < -size[i]) {
+                        py[i] = h + size[i];
+                        px[i] = rnd.nextFloat() * w;
+                    }
                 } else {
-                    paint.setColor(0xCCFFFFFF);
-                    canvas.drawCircle(px[i], py[i], size[i] * 0.35f, paint);
+                    py[i] += isRain ? speed[i] * 3.2f : speed[i];
+                    if ("sakura".equals(mode)) {
+                        px[i] += (float) Math.sin(py[i] * 0.03f + phase[i]) * 1.2f;
+                    }
+                    if (py[i] > h + size[i]) {
+                        py[i] = -size[i];
+                        px[i] = rnd.nextFloat() * w;
+                    }
+                }
+
+                switch (mode) {
+                    case "hearts":
+                        paint.setColor(0xCCFF4081);
+                        paint.setTextSize(size[i] * 1.6f);
+                        canvas.drawText("♥", px[i], py[i], paint);
+                        break;
+                    case "stars":
+                        paint.setColor(0xDDFFD54F);
+                        paint.setTextSize(size[i] * 1.6f);
+                        canvas.drawText("✦", px[i], py[i], paint);
+                        break;
+                    case "sakura":
+                        paint.setColor(0xDDFFB7C5);
+                        paint.setTextSize(size[i] * 1.7f);
+                        canvas.drawText("❀", px[i], py[i], paint);
+                        break;
+                    case "fire":
+                        paint.setColor(i % 2 == 0 ? 0xDDFF6D00 : 0xDDFF3D00);
+                        canvas.drawCircle(px[i], py[i], size[i] * 0.32f, paint);
+                        break;
+                    case "rain":
+                        paint.setColor(0x9980D8FF);
+                        paint.setStrokeWidth(AndroidUtilities.dp(1.2f));
+                        canvas.drawLine(px[i], py[i], px[i] - AndroidUtilities.dp(2), py[i] + size[i] * 1.8f, paint);
+                        break;
+                    case "matrix":
+                        paint.setColor(0xCC00E676);
+                        paint.setTextSize(size[i] * 1.5f);
+                        canvas.drawText((i % 2 == 0) ? "1" : "0", px[i], py[i], paint);
+                        break;
+                    case "sparkles":
+                        paint.setColor(0xEEFFFFFF);
+                        paint.setTextSize(size[i] * 1.5f);
+                        canvas.drawText("✧", px[i], py[i], paint);
+                        break;
+                    default: // snow
+                        paint.setColor(0xCCFFFFFF);
+                        canvas.drawCircle(px[i], py[i], size[i] * 0.35f, paint);
+                        break;
                 }
             }
             postInvalidateOnAnimation();
