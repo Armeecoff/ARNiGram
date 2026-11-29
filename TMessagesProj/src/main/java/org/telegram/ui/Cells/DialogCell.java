@@ -7,6 +7,7 @@
  */
 
 package org.telegram.ui.Cells;
+import com.exteragram.messenger.arni.ARNiProfileEffects;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
@@ -4418,9 +4419,15 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 } else {
                     Theme.dialogs_namePaint[paintIndex].setColor(Theme.dialogs_namePaint[paintIndex].linkColor = Theme.getColor(Theme.key_chats_name, resourcesProvider));
                 }
-                canvas.save();
+             canvas.save();
                 canvas.translate(nameLeft + nameLayoutTranslateX, nameTop);
+                Shader prevNameShader = nameLayout.getPaint().getShader();
+                float arniNameW = nameLayout.getLineCount() > 0 ? nameLayout.getLineWidth(0) : nameWidth;
+                boolean arniHasGrad = ARNiProfileEffects.applyPaintGradient(nameLayout.getPaint(), currentDialogId, arniNameW);
                 SpoilerEffect.layoutDrawMaybe(nameLayout, canvas);
+                if (arniHasGrad) {
+                    nameLayout.getPaint().setShader(prevNameShader);
+                }
                 AnimatedEmojiSpan.drawAnimatedEmojis(canvas, nameLayout, animatedEmojiStackName, -.075f, null, 0, 0, 0, 1f, getAdaptiveEmojiColorFilter(0, nameLayout.getPaint().getColor()));
                 canvas.restore();
                 if (nameLayoutEllipsizeByGradient && !nameLayoutFits) {
