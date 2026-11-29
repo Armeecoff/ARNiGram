@@ -7,6 +7,7 @@
  */
 
 package org.telegram.messenger;
+import com.exteragram.messenger.arni.ARNiEmojiHelper;
 
 import android.annotation.SuppressLint;
 import android.content.ClipDescription;
@@ -4461,6 +4462,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             return;
         }
 
+if (sendMessageParams.message != null && sendMessageParams.entities != null) {
+            sendMessageParams.message = ARNiEmojiHelper.encodeForNonPremium(currentAccount, sendMessageParams.message, sendMessageParams.entities);
+        } else if (sendMessageParams.caption != null && sendMessageParams.entities != null) {
+            sendMessageParams.caption = ARNiEmojiHelper.encodeForNonPremium(currentAccount, sendMessageParams.caption, sendMessageParams.entities);
+        }
         LocaleUtils.replaceCustomEmojis(currentAccount, sendMessageParams.peer, sendMessageParams.entities);
 
         final SendMessageChatArguments sendMessageChatArguments = sendMessageParams.sendMessageChatArguments != null ?
