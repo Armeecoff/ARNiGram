@@ -1016,7 +1016,13 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             value = Emoji.replaceEmoji(value, titleTextView.getPaint().getFontMetricsInt(), false);
         }
         titleTextView.setText(value);
-
+        
+if (parentFragment != null) {
+            long arniDialogId = parentFragment.getDialogId();
+            if (arniDialogId != 0) {
+                titleTextView.post(() -> com.exteragram.messenger.arni.ARNiProfileEffects.applyNameGradient(titleTextView, arniDialogId));
+            }
+        }
         if (titleTextView.getRightDrawable() instanceof AnimatedEmojiDrawable.WrapSizeDrawable wrapSizeDrawable) {
             Drawable innerDrawable = wrapSizeDrawable.getDrawable();
             if (innerDrawable instanceof AnimatedEmojiDrawable emojiDrawable) {
