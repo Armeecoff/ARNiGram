@@ -123,6 +123,25 @@ public class ARNiManager {
         }
     }
 
+    public static void equipChatGradient(long userId, long chatId, String value, ApiCallback callback) {
+        try {
+            long negativeId = -Math.abs(chatId);
+            JSONObject body = new JSONObject();
+            body.put("user_id", userId);
+            body.put("chat_id", chatId);
+            body.put("value", value == null ? JSONObject.NULL : value);
+            postRequest(API_BASE + "/api/equip-chat", body, (ok, data, error) -> {
+                if (ok && data != null && data.optJSONObject("equipped") != null) {
+                    userCosmeticsCache.put(negativeId, data.optJSONObject("equipped"));
+                    BadgesController.INSTANCE.notifyBadgesChanged();
+                }
+                if (callback != null) callback.onResult(ok, data, error);
+            });
+        } catch (Exception e) {
+            if (callback != null) callback.onResult(false, null, e.getMessage());
+        }
+    }
+
     public static void downloadAndApplyTheme(String urlStr, String themeName, ApiCallback callback) {
         if (urlStr == null || urlStr.isEmpty()) return;
         executor.execute(() -> {
