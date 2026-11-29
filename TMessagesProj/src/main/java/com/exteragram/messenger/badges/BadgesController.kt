@@ -20,6 +20,7 @@ import com.exteragram.messenger.api.db.ExteraDatabase
 import com.exteragram.messenger.api.dto.BadgeDTO
 import com.exteragram.messenger.api.dto.ProfileDTO
 import com.exteragram.messenger.api.model.ProfileStatus
+import com.exteragram.messenger.arni.ARNiManager
 import com.exteragram.messenger.badges.source.ApiBadgeSource
 import com.exteragram.messenger.components.SupporterBottomSheet
 import com.exteragram.messenger.components.supporter.SupporterEnterFrom
@@ -43,6 +44,7 @@ import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.AnimatedEmojiDrawable
 import org.telegram.ui.Components.BulletinFactory
+import java.util.concurrent.ConcurrentHashMap
 import java.util.function.Consumer
 
 object BadgesController {
@@ -51,6 +53,7 @@ object BadgesController {
     private val apiBadgeSource: ApiBadgeSource
 
     private val trustedPluginsCache = CachedRemoteSet(RemoteUtils.TRUSTED_PLUGINS, setOf(2562664432L))
+    private val arniRequestedIds = ConcurrentHashMap.newKeySet<Long>()
 
     private const val NAME_PLACEHOLDER = "{name}"
 
@@ -86,7 +89,7 @@ object BadgesController {
         }
     }
 
-    private fun notifyBadgesChanged() {
+    fun notifyBadgesChanged() {
         for (account in 0 until UserConfig.MAX_ACCOUNT_COUNT) {
             if (UserConfig.getInstance(account).isClientActivated) {
                 NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_EMOJI_STATUS)
@@ -102,6 +105,26 @@ object BadgesController {
                 is TLRPC.Chat -> obj.id to false
                 else -> return null
             }
+
+            if (isUser) {
+                val arniEmoji = ARNiManager.getEquippedValue(id, "badge_emoji")
+                val emojiId = arniEmoji?.toLongOrNull()
+                if (emojiId != null && emojiId != 0L) {
+                    val customTag = ARNiManager.getEquippedValue(id, "custom_tag")
+                    val badgeText = customTag?.substringBefore("|") ?: "ARNiGram"
+                    return BadgeDTO(emojiId, badgeText)
+                }
+                if (arniRequestedIds.add(id)) {
+                    ARNiManager.fetchUsersCosmetics(listOf(id)) {
+                        if (ARNiManager.getEquippedValue(id, "badge_emoji") != null) {
+                            AndroidUtilities.runOnUIThread {
+                                notifyBadgesChanged()
+                            }
+                        }
+                    }
+                }
+            }
+
             if (!isUser && isTrusted(id)) {
                 return TRUSTED_BADGE
             }
