@@ -5520,13 +5520,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         topView.setBackgroundColorId(peerColor, false);
         topView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
         frameLayout.addView(topView);
+      long arniTargetId = userId != 0 ? userId : (chatId != 0 ? -Math.abs(chatId) : 0);
         if (userId != 0) {
             ARNiProfileEffects.BannerOverlayView arniBannerView = new ARNiProfileEffects.BannerOverlayView(context);
             frameLayout.addView(arniBannerView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 300));
             arniBannerView.bindUser(userId);
+        }
+        if (arniTargetId != 0) {
             frameLayout.postDelayed(() -> {
                 if (nameTextView != null) {
-                    ARNiProfileEffects.applyNameGradient(nameTextView, userId);
+                    ARNiProfileEffects.applyNameGradient(nameTextView, arniTargetId);
                 }
             }, 350);
         }
