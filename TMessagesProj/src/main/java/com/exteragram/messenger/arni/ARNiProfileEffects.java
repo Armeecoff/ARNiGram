@@ -20,6 +20,8 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
 
+import com.exteragram.messenger.badges.BadgesController;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.ui.ActionBar.SimpleTextView;
@@ -29,7 +31,10 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.Collections;
 import java.util.Random;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -37,6 +42,7 @@ public class ARNiProfileEffects {
 
     private static final ExecutorService mediaExecutor = Executors.newCachedThreadPool();
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private static final Set<Long> requestedIds = ConcurrentHashMap.newKeySet();
 
     /**
      * Контейнер для шапки профиля: фото-баннер / видео-баннер + частицы.
@@ -59,9 +65,8 @@ public class ARNiProfileEffects {
             boundUserId = userId;
             applyCached(userId);
 
-            // Подгружаем свежие данные с воркера, если их ещё нет в кэше
             if (ARNiManager.getCachedCosmetics(userId) == null) {
-                ARNiManager.fetchUsersCosmetics(java.util.Collections.singletonList(userId), () ->
+                ARNiManager.fetchUsersCosmetics(Collections.singletonList(userId), () ->
                         mainHandler.post(() -> {
                             if (boundUserId == userId) {
                                 applyCached(userId);
@@ -85,7 +90,6 @@ public class ARNiProfileEffects {
                 setupPhotoBanner(photoUrl);
             }
 
-            // Полупрозрачное затемнение, чтобы белый текст имени хорошо читался поверх баннера
             if ((videoUrl != null && !videoUrl.isEmpty()) || (photoUrl != null && !photoUrl.isEmpty())) {
                 View scrim = new View(getContext());
                 scrim.setBackgroundColor(0x55000000);
@@ -182,25 +186,70 @@ public class ARNiProfileEffects {
     }
 
     /**
-     * Применяет градиент к SimpleTextView (имя в профиле Telegram).
+     * Универсальный градиент для SimpleTextView (профиль юзера/канала, шапка чата).
+     * Для юзера передаётся +userId, для канала/группы — -chatId.
      */
-    public static void applyNameGradient(SimpleTextView nameView, long userId) {
-        if (nameView == null) return;
-        String value = ARNiManager.getEquippedValue(userId, "name_gradient");
+    public static void applyNameGradient(SimpleTextView nameView, long dialogId) {
+        if (nameView == null || dialogId == 0) return;
+
+        String value = ARNiManager.getEquippedValue(dialogId, "name_gradient");
+        if (value == null && ARNiManager.getCachedCosmetics(dialogId) == null && requestedIds.add(dialogId)) {
+            ARNiManager.fetchUsersCosmetics(Collections.singletonList(dialogId), () ->
+                    mainHandler.post(() -> applyNameGradient(nameView, dialogId))
+            );
+            return;
+        }
+
         if (value == null || !value.contains(",")) {
             nameView.getPaint().setShader(null);
             nameView.invalidate();
             return;
         }
+
+        float width = Math.max(nameView.getTextWidth(), AndroidUtilities.dp(120));
+        Shader shader = createGradientShader(value, width);
+        nameView.getPaint().setShader(shader);
+        nameView.invalidate();
+    }
+
+    /**
+     * Универсальный градиент для Paint (список чатов DialogCell, имена в сообщениях ChatMessageCell).
+     * Возвращает true, если градиент применён.
+     */
+    public static boolean applyPaintGradient(Paint paint, long dialogId, float width) {
+        if (paint == null || dialogId == 0) return false;
+
+        String value = ARNiManager.getEquippedValue(dialogId, "name_gradient");
+        if (value == null && ARNiManager.getCachedCosmetics(dialogId) == null && requestedIds.add(dialogId)) {
+            ARNiManager.fetchUsersCosmetics(Collections.singletonList(dialogId), () -> {
+                if (ARNiManager.getEquippedValue(dialogId, "name_gradient") != null) {
+                    mainHandler.post(BadgesController.INSTANCE::notifyBadgesChanged);
+                }
+            });
+            return false;
+        }
+
+        if (value == null || !value.contains(",")) {
+            return false;
+        }
+
+        Shader shader = createGradientShader(value, Math.max(width, AndroidUtilities.dp(80)));
+        if (shader != null) {
+            paint.setShader(shader);
+            return true;
+        }
+        return false;
+    }
+
+    private static Shader createGradientShader(String value, float width) {
         try {
             String[] parts = value.split(",");
             int c1 = Color.parseColor(parts[0].trim());
             int c2 = Color.parseColor(parts[1].trim());
-            float width = Math.max(nameView.getTextWidth(), AndroidUtilities.dp(120));
-            Shader shader = new LinearGradient(0, 0, width, 0, c1, c2, Shader.TileMode.CLAMP);
-            nameView.getPaint().setShader(shader);
-            nameView.invalidate();
-        } catch (Exception ignored) {}
+            return new LinearGradient(0, 0, width, 0, c1, c2, Shader.TileMode.CLAMP);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /**
