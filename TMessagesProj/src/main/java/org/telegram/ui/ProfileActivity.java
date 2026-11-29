@@ -8,6 +8,7 @@
 
 package org.telegram.ui;
 
+import com.exteragram.messenger.arni.ARNiProfileEffects;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.AndroidUtilities.ilerp;
@@ -5519,6 +5520,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         topView.setBackgroundColorId(peerColor, false);
         topView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
         frameLayout.addView(topView);
+        if (userId != 0) {
+            ARNiProfileEffects.BannerOverlayView arniBannerView = new ARNiProfileEffects.BannerOverlayView(context);
+            frameLayout.addView(arniBannerView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 300));
+            arniBannerView.bindUser(userId);
+            frameLayout.postDelayed(() -> {
+                if (nameTextView != null) {
+                    ARNiProfileEffects.applyNameGradient(nameTextView, userId);
+                }
+            }, 350);
+        }
 
         animatedStatusView = new AnimatedStatusView(context, 20, 60);
         animatedStatusView.setPivotX(dp(30));
