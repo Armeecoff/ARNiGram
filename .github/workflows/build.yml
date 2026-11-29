@@ -27,21 +27,17 @@ jobs:
       - name: Decode Keystore
         run: |
           mkdir -p TMessagesProj/config
-          echo "${{ secrets.KEYSTORE }}" | base64 -d > TMessagesProj/config/release.keystore
+          echo "${{ secrets.KEYSTORE }}" | base64 -d > TMessagesProj/config/exteraGram.jks
 
-      - name: Create API_KEYS and local.properties
+      - name: Create API_KEYS
         run: |
           cat <<EOF > API_KEYS
           APP_ID=${{ secrets.APP_ID }}
           APP_HASH="${{ secrets.APP_HASH }}"
           MAPS_V2_API=dummy
-          EOF
-
-          cat <<EOF > local.properties
-          RELEASE_KEY_STORE=TMessagesProj/config/release.keystore
-          RELEASE_KEY_STORE_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }}
-          RELEASE_KEY_ALIAS=${{ secrets.KEY_ALIAS }}
-          RELEASE_KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}
+          SIGNING_KEY_STORE_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }}
+          SIGNING_KEY_ALIAS=${{ secrets.KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}
           EOF
 
       - name: Build APK (arm64)
