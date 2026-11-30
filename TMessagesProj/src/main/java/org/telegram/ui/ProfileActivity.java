@@ -5520,7 +5520,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         topView.setBackgroundColorId(peerColor, false);
         topView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
         frameLayout.addView(topView);
-      long arniTargetId = userId != 0 ? userId : (chatId != 0 ? -Math.abs(chatId) : 0);
+     long arniTargetId = userId != 0 ? userId : (chatId != 0 ? -Math.abs(chatId) : 0);
+        final TextView[] arniTagView = new TextView[1];
+
         if (userId != 0) {
             ARNiProfileEffects.BannerOverlayView arniBannerView = new ARNiProfileEffects.BannerOverlayView(context);
             frameLayout.addView(arniBannerView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 300));
@@ -5530,6 +5532,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             frameLayout.postDelayed(() -> {
                 if (nameTextView != null) {
                     ARNiProfileEffects.applyNameGradient(nameTextView, arniTargetId);
+                }
+                if (avatarContainer != null && userId != 0) {
+                    ARNiProfileEffects.applyAvatarFrame(avatarContainer, userId);
+                }
+                if (avatarContainer2 != null && userId != 0 && arniTagView[0] == null) {
+                    TextView tag = ARNiProfileEffects.createCustomTagView(context, userId);
+                    if (tag != null) {
+                        arniTagView[0] = tag;
+                        avatarContainer2.addView(tag, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT));
+                    }
                 }
             }, 350);
         }
@@ -5558,6 +5570,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             @Override
             protected void dispatchDraw(Canvas canvas) {
                 super.dispatchDraw(canvas);
+                if (arniTagView[0] != null && onlineTextView != null) {
+                    arniTagView[0].setTranslationX(onlineTextView.getX());
+                    arniTagView[0].setTranslationY(onlineTextView.getY() + onlineTextView.getMeasuredHeight() + dp(4));
+                    arniTagView[0].setAlpha(onlineTextView.getAlpha());
+                }
                 if (transitionTitleText != null) {
                     canvas.save();
                     canvas.translate(nameTextView.getX(), nameTextView.getY());
