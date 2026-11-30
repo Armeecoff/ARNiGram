@@ -134,14 +134,26 @@ public class ARNiEmojiHelper {
         }
     }
 
-    private static int findEmojiStart(String text, int beforeIndex) {
+private static int findEmojiStart(String text, int beforeIndex) {
         int i = beforeIndex;
-        if (i > 0 && text.charAt(i - 1) == '\uFE0F') {
-            i--;
-        }
-        if (i > 0) {
+        while (i > 0) {
+            if (text.charAt(i - 1) == '\uFE0F' || text.charAt(i - 1) == '\u20E3') {
+                i--;
+                continue;
+            }
             int cp = Character.codePointBefore(text, i);
             i -= Character.charCount(cp);
+
+            // Модификаторы цвета кожи (Fitzpatrick) и региональные флаги
+            if ((cp >= 0x1F3FB && cp <= 0x1F3FF) || (cp >= 0x1F1E6 && cp <= 0x1F1FF)) {
+                continue;
+            }
+            // Если перед символом стоит склейка ZWJ (\u200D) — идём дальше назад
+            if (i > 0 && text.charAt(i - 1) == '\u200D') {
+                i--;
+                continue;
+            }
+            break;
         }
         return Math.max(0, i);
     }
