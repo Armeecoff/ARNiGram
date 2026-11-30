@@ -112,16 +112,6 @@ public class ARNiProfileEffects {
                 particlesView = new ParticlesView(getContext(), particles);
                 addView(particlesView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
             }
-
-            // Отображение тега в нижней части шапки профиля
-            TextView tagView = createCustomTagView(getContext(), userId);
-            if (tagView != null) {
-                LayoutParams lp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-                lp.gravity = Gravity.BOTTOM | Gravity.START;
-                lp.leftMargin = AndroidUtilities.dp(16);
-                lp.bottomMargin = AndroidUtilities.dp(10);
-                addView(tagView, lp);
-            }
         }
 
         private void setupPhotoBanner(String urlStr) {
