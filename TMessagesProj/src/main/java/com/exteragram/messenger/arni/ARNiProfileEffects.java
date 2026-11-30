@@ -29,6 +29,7 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.ui.ActionBar.SimpleTextView;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -58,6 +59,7 @@ public class ARNiProfileEffects {
         private ImageView photoView;
         private TextureView videoView;
         private MediaPlayer mediaPlayer;
+        private Surface videoSurface;
         private ParticlesView particlesView;
         private long boundUserId = 0;
 
@@ -135,7 +137,6 @@ public class ARNiProfileEffects {
                         if (photoView != null) photoView.setImageBitmap(bmp);
                     });
                 } else {
-                    // Удаляем битый файл из кэша
                     file.delete();
                 }
             });
@@ -180,12 +181,14 @@ public class ARNiProfileEffects {
 
         private void playFile(File videoFile, Surface surface) {
             releaseVideo();
-            try {
+            videoSurface = surface;
+            try (FileInputStream fis = new FileInputStream(videoFile)) {
                 mediaPlayer = new MediaPlayer();
-                mediaPlayer.setDataSource(videoFile.getAbsolutePath());
-                mediaPlayer.setSurface(surface);
+                mediaPlayer.setDataSource(fis.getFD());
+                mediaPlayer.setSurface(videoSurface);
                 mediaPlayer.setLooping(true);
                 mediaPlayer.setVolume(0f, 0f);
+                mediaPlayer.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING);
                 mediaPlayer.setOnErrorListener((mp, what, extra) -> {
                     videoFile.delete();
                     return true;
@@ -204,6 +207,12 @@ public class ARNiProfileEffects {
                     mediaPlayer.release();
                 } catch (Exception ignored) {}
                 mediaPlayer = null;
+            }
+            if (videoSurface != null) {
+                try {
+                    videoSurface.release();
+                } catch (Exception ignored) {}
+                videoSurface = null;
             }
         }
 
@@ -375,7 +384,7 @@ public class ARNiProfileEffects {
                 conn.setInstanceFollowRedirects(true);
                 conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Android 14; Mobile) ARNiGram/1.0");
                 conn.setConnectTimeout(15000);
-                conn.setReadTimeout(20000);
+                conn.setReadTimeout(60000);
 
                 int code = conn.getResponseCode();
                 if (code != HttpURLConnection.HTTP_OK) {
