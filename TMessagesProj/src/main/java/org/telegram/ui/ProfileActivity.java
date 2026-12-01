@@ -5523,7 +5523,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
      long arniTargetId = userId != 0 ? userId : (chatId != 0 ? -Math.abs(chatId) : 0);
         final TextView[] arniTagView = new TextView[1];
 
-        if (userId != 0) {
+        if (userTargetId != 0) {
             ARNiProfileEffects.BannerOverlayView arniBannerView = new ARNiProfileEffects.BannerOverlayView(context);
             frameLayout.addView(arniBannerView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 300));
             arniBannerView.bindUser(userId);
