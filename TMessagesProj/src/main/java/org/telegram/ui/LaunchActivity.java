@@ -603,6 +603,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         setupActionBarLayout();
         drawerLayoutContainer.setParentActionBarLayout(actionBarLayout);
         actionBarLayout.setDrawerLayoutContainer(drawerLayoutContainer);
+        com.exteragram.messenger.arni.ARNiManager.checkAppUpdate(this);
 
         syncDrawerContainerEnabled();
         actionBarLayout.setFragmentStack(mainFragmentsStack);
