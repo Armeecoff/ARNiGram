@@ -3,18 +3,25 @@ package com.exteragram.messenger.arni;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.SurfaceTexture;
+import android.graphics.SweepGradient;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.media.MediaPlayer;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.Gravity;
 import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
@@ -53,7 +60,8 @@ public class ARNiProfileEffects {
     };
 
     /**
-     * Контейнер для шапки профиля: фото-баннер / видео-баннер + частицы + тег.
+     * Контейнер для шапки профиля/канала/группы:
+     * фото-баннер / видео-баннер / анимированный градиент + частицы.
      */
     public static class BannerOverlayView extends FrameLayout {
         private ImageView photoView;
@@ -61,7 +69,7 @@ public class ARNiProfileEffects {
         private MediaPlayer mediaPlayer;
         private Surface videoSurface;
         private ParticlesView particlesView;
-        private long boundUserId = 0;
+        private long boundTargetId = 0;
 
         public BannerOverlayView(Context context) {
             super(context);
@@ -69,29 +77,30 @@ public class ARNiProfileEffects {
             setFocusable(false);
         }
 
-        public void bindUser(long userId) {
-            if (userId == 0) return;
-            boundUserId = userId;
-            applyCached(userId);
+        public void bindUser(long targetId) {
+            if (targetId == 0) return;
+            boundTargetId = targetId;
+            applyCached(targetId);
 
-            if (ARNiManager.getCachedCosmetics(userId) == null) {
-                ARNiManager.fetchUsersCosmetics(Collections.singletonList(userId), () ->
+            if (ARNiManager.getCachedCosmetics(targetId) == null) {
+                ARNiManager.fetchUsersCosmetics(Collections.singletonList(targetId), () ->
                         mainHandler.post(() -> {
-                            if (boundUserId == userId) {
-                                applyCached(userId);
+                            if (boundTargetId == targetId) {
+                                applyCached(targetId);
                             }
                         })
                 );
             }
         }
 
-        private void applyCached(long userId) {
+        private void applyCached(long targetId) {
             releaseVideo();
             removeAllViews();
 
-            String videoUrl = ARNiManager.getEquippedValue(userId, "banner_video");
-            String photoUrl = ARNiManager.getEquippedValue(userId, "banner_photo");
-            String particles = ARNiManager.getEquippedValue(userId, "profile_particles");
+            String videoUrl = ARNiManager.getEquippedValue(targetId, "banner_video");
+            String photoUrl = ARNiManager.getEquippedValue(targetId, "banner_photo");
+            String bannerGrad = ARNiManager.getEquippedValue(targetId, "banner_gradient");
+            String particles = ARNiManager.getEquippedValue(targetId, "profile_particles");
 
             boolean hasBanner = false;
             if (videoUrl != null && !videoUrl.isEmpty()) {
@@ -100,11 +109,18 @@ public class ARNiProfileEffects {
             } else if (photoUrl != null && !photoUrl.isEmpty()) {
                 setupPhotoBanner(photoUrl);
                 hasBanner = true;
+            } else if (bannerGrad != null && !bannerGrad.isEmpty()) {
+                int[] colors = parseColors(bannerGrad);
+                if (colors != null && colors.length >= 2) {
+                    addView(new AnimatedGradientView(getContext(), colors),
+                            new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+                    hasBanner = true;
+                }
             }
 
             if (hasBanner) {
                 View scrim = new View(getContext());
-                scrim.setBackgroundColor(0x44000000);
+                scrim.setBackgroundColor(0x33000000);
                 addView(scrim, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
             }
 
@@ -214,58 +230,96 @@ public class ARNiProfileEffects {
     }
 
     /**
-     * Универсальный градиент для SimpleTextView (профиль, настройки, шапка чата/канала).
-     * Поддерживает 2+ цветов (#FF0000,#00FF00,#0000FF) и "rainbow".
+     * Градиент + свечение (name_glow) для SimpleTextView (профиль, шапка чата/канала).
      */
     public static void applyNameGradient(SimpleTextView nameView, long dialogId) {
         if (nameView == null || dialogId == 0) return;
 
-        String value = ARNiManager.getEquippedValue(dialogId, "name_gradient");
-        if (value == null && ARNiManager.getCachedCosmetics(dialogId) == null && requestedIds.add(dialogId)) {
+        String gradVal = ARNiManager.getEquippedValue(dialogId, "name_gradient");
+        String glowVal = ARNiManager.getEquippedValue(dialogId, "name_glow");
+
+        if (gradVal == null && glowVal == null && ARNiManager.getCachedCosmetics(dialogId) == null && requestedIds.add(dialogId)) {
             ARNiManager.fetchUsersCosmetics(Collections.singletonList(dialogId), () ->
                     mainHandler.post(() -> applyNameGradient(nameView, dialogId))
             );
             return;
         }
 
-        if (!isValidGradient(value)) {
+        if (isValidGradient(gradVal)) {
+            float width = Math.max(nameView.getTextWidth(), AndroidUtilities.dp(120));
+            nameView.getPaint().setShader(createGradientShader(gradVal, width));
+        } else {
             nameView.getPaint().setShader(null);
-            nameView.invalidate();
-            return;
         }
 
-        float width = Math.max(nameView.getTextWidth(), AndroidUtilities.dp(120));
-        Shader shader = createGradientShader(value, width);
-        nameView.getPaint().setShader(shader);
+        if (glowVal != null && !glowVal.trim().isEmpty()) {
+            try {
+                int glowColor = Color.parseColor(glowVal.trim());
+                nameView.getPaint().setShadowLayer(AndroidUtilities.dp(6), 0, 0, glowColor);
+            } catch (Exception e) {
+                nameView.getPaint().clearShadowLayer();
+            }
+        } else {
+            nameView.getPaint().clearShadowLayer();
+        }
         nameView.invalidate();
     }
 
     /**
-     * Универсальный градиент для Paint (список чатов DialogCell, имена в сообщениях).
+     * Градиент + свечение для Paint (список чатов DialogCell, имена в сообщениях).
      */
     public static boolean applyPaintGradient(Paint paint, long dialogId, float width) {
         if (paint == null || dialogId == 0) return false;
 
         String value = ARNiManager.getEquippedValue(dialogId, "name_gradient");
-        if (value == null && ARNiManager.getCachedCosmetics(dialogId) == null && requestedIds.add(dialogId)) {
+        String glowVal = ARNiManager.getEquippedValue(dialogId, "name_glow");
+        if (value == null && glowVal == null && ARNiManager.getCachedCosmetics(dialogId) == null && requestedIds.add(dialogId)) {
             ARNiManager.fetchUsersCosmetics(Collections.singletonList(dialogId), () -> {
-                if (ARNiManager.getEquippedValue(dialogId, "name_gradient") != null) {
+                if (ARNiManager.getEquippedValue(dialogId, "name_gradient") != null ||
+                        ARNiManager.getEquippedValue(dialogId, "name_glow") != null) {
                     mainHandler.post(BadgesController.INSTANCE::notifyBadgesChanged);
                 }
             });
             return false;
         }
 
-        if (!isValidGradient(value)) {
-            return false;
+        boolean applied = false;
+        if (isValidGradient(value)) {
+            Shader shader = createGradientShader(value, Math.max(width, AndroidUtilities.dp(80)));
+            if (shader != null) {
+                paint.setShader(shader);
+                applied = true;
+            }
         }
+        if (glowVal != null && !glowVal.trim().isEmpty()) {
+            try {
+                paint.setShadowLayer(AndroidUtilities.dp(5), 0, 0, Color.parseColor(glowVal.trim()));
+                applied = true;
+            } catch (Exception ignored) {}
+        }
+        return applied;
+    }
 
-        Shader shader = createGradientShader(value, Math.max(width, AndroidUtilities.dp(80)));
-        if (shader != null) {
-            paint.setShader(shader);
-            return true;
+    /**
+     * Рисует цветную или градиентную рамку вокруг пузыря сообщения (msg_border).
+     */
+    public static void drawMessageBorder(Canvas canvas, RectF rect, float radius, long senderId) {
+        if (canvas == null || rect == null || senderId == 0) return;
+        String raw = ARNiManager.getEquippedValue(senderId, "msg_border");
+        if (raw == null || raw.trim().isEmpty()) return;
+
+        int[] colors = parseColors(raw);
+        if (colors == null || colors.length == 0) return;
+
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(AndroidUtilities.dp(1.8f));
+        if (colors.length >= 2) {
+            p.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom, colors, null, Shader.TileMode.CLAMP));
+        } else {
+            p.setColor(colors[0]);
         }
-        return false;
+        canvas.drawRoundRect(rect, radius, radius, p);
     }
 
     private static boolean isValidGradient(String value) {
@@ -274,33 +328,38 @@ public class ARNiProfileEffects {
         return v.equalsIgnoreCase("rainbow") || v.contains(",");
     }
 
-    private static Shader createGradientShader(String value, float width) {
+    private static int[] parseColors(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) return null;
+        if (trimmed.equalsIgnoreCase("rainbow")) {
+            return RAINBOW_COLORS;
+        }
         try {
-            String trimmed = value.trim();
-            if (trimmed.equalsIgnoreCase("rainbow")) {
-                return new LinearGradient(0, 0, width, 0, RAINBOW_COLORS, null, Shader.TileMode.CLAMP);
-            }
             String[] parts = trimmed.split(",");
             ArrayList<Integer> list = new ArrayList<>();
             for (String p : parts) {
                 String c = p.trim();
-                if (!c.isEmpty()) {
-                    list.add(Color.parseColor(c));
-                }
+                if (!c.isEmpty()) list.add(Color.parseColor(c));
             }
-            if (list.size() < 2) return null;
-            int[] colors = new int[list.size()];
-            for (int i = 0; i < list.size(); i++) {
-                colors[i] = list.get(i);
-            }
-            return new LinearGradient(0, 0, width, 0, colors, null, Shader.TileMode.CLAMP);
+            if (list.isEmpty()) return null;
+            int[] res = new int[list.size()];
+            for (int i = 0; i < list.size(); i++) res[i] = list.get(i);
+            return res;
         } catch (Exception e) {
             return null;
         }
     }
 
+    private static Shader createGradientShader(String value, float width) {
+        int[] colors = parseColors(value);
+        if (colors == null || colors.length < 2) return null;
+        return new LinearGradient(0, 0, width, 0, colors, null, Shader.TileMode.CLAMP);
+    }
+
     /**
-     * Применяет цветную рамку (avatar_frame) к View аватарки.
+     * Рамка аватара (avatar_frame): поддерживает цвет, градиент, rainbow и свечение.
+     * Примеры: "#FF007F", "#FF007F,#00E5FF", "rainbow|glow:#FF007F", "glow:#00E5FF".
      */
     public static void applyAvatarFrame(View avatarContainer, long userId) {
         if (avatarContainer == null || userId == 0) return;
@@ -309,14 +368,27 @@ public class ARNiProfileEffects {
             avatarContainer.setForeground(null);
             return;
         }
-        try {
-            int color = raw.trim().equalsIgnoreCase("rainbow") ? 0xFFFF007F : Color.parseColor(raw.trim());
-            GradientDrawable border = new GradientDrawable();
-            border.setShape(GradientDrawable.OVAL);
-            border.setColor(Color.TRANSPARENT);
-            border.setStroke(AndroidUtilities.dp(3), color);
-            avatarContainer.setForeground(border);
-        } catch (Exception ignored) {}
+
+        int[] strokeColors = null;
+        int glowColor = 0;
+        String[] segments = raw.split("\\|");
+        for (String seg : segments) {
+            String s = seg.trim();
+            if (s.toLowerCase().startsWith("glow:")) {
+                try {
+                    glowColor = Color.parseColor(s.substring(5).trim());
+                } catch (Exception ignored) {}
+            } else {
+                int[] parsed = parseColors(s);
+                if (parsed != null) strokeColors = parsed;
+            }
+        }
+
+        if (strokeColors == null && glowColor == 0) {
+            avatarContainer.setForeground(null);
+            return;
+        }
+        avatarContainer.setForeground(new AvatarFrameDrawable(strokeColors, glowColor));
     }
 
     /**
@@ -402,6 +474,97 @@ public class ARNiProfileEffects {
                 cb.onReady(null);
             }
         });
+    }
+
+    /**
+     * Кастомная рамка аватарки с поддержкой кругового градиента и неонового свечения.
+     */
+    private static class AvatarFrameDrawable extends Drawable {
+        private final int[] strokeColors;
+        private final int glowColor;
+        private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        AvatarFrameDrawable(int[] strokeColors, int glowColor) {
+            this.strokeColors = strokeColors;
+            this.glowColor = glowColor;
+
+            strokePaint.setStyle(Paint.Style.STROKE);
+            strokePaint.setStrokeWidth(AndroidUtilities.dp(3.2f));
+
+            glowPaint.setStyle(Paint.Style.STROKE);
+            glowPaint.setStrokeWidth(AndroidUtilities.dp(6f));
+            if (glowColor != 0) {
+                glowPaint.setColor(glowColor);
+                glowPaint.setMaskFilter(new BlurMaskFilter(AndroidUtilities.dp(7), BlurMaskFilter.Blur.NORMAL));
+            }
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            if (b.width() <= 0 || b.height() <= 0) return;
+            float cx = b.centerX();
+            float cy = b.centerY();
+            float r = Math.min(b.width(), b.height()) / 2f - AndroidUtilities.dp(2f);
+
+            if (glowColor != 0) {
+                canvas.drawCircle(cx, cy, r, glowPaint);
+            }
+            if (strokeColors != null && strokeColors.length > 0) {
+                if (strokeColors.length >= 2) {
+                    int[] loop = new int[strokeColors.length + 1];
+                    System.arraycopy(strokeColors, 0, loop, 0, strokeColors.length);
+                    loop[strokeColors.length] = strokeColors[0];
+                    strokePaint.setShader(new SweepGradient(cx, cy, loop, null));
+                } else {
+                    strokePaint.setShader(null);
+                    strokePaint.setColor(strokeColors[0]);
+                }
+                canvas.drawCircle(cx, cy, r, strokePaint);
+            }
+        }
+
+        @Override public void setAlpha(int alpha) { strokePaint.setAlpha(alpha); glowPaint.setAlpha(alpha); }
+        @Override public void setColorFilter(ColorFilter cf) { strokePaint.setColorFilter(cf); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
+    /**
+     * Переливающийся анимированный градиент для шапки профиля (banner_gradient).
+     */
+    private static class AnimatedGradientView extends View {
+        private final int[] colors;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Matrix matrix = new Matrix();
+        private LinearGradient shader;
+        private float shift = 0f;
+
+        AnimatedGradientView(Context context, int[] colors) {
+            super(context);
+            this.colors = colors;
+        }
+
+        @Override
+        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            if (w > 0 && h > 0) {
+                shader = new LinearGradient(0, 0, w * 1.5f, h, colors, null, Shader.TileMode.MIRROR);
+                paint.setShader(shader);
+            }
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (shader == null) return;
+            shift += AndroidUtilities.dp(1.2f);
+            if (shift > getWidth() * 3f) shift = 0f;
+            matrix.setTranslate(shift, 0);
+            shader.setLocalMatrix(matrix);
+            canvas.drawRect(0, 0, getWidth(), getHeight(), paint);
+            postInvalidateOnAnimation();
+        }
     }
 
     /**
@@ -500,7 +663,7 @@ public class ARNiProfileEffects {
                         paint.setTextSize(size[i] * 1.5f);
                         canvas.drawText("✧", px[i], py[i], paint);
                         break;
-                    default: // snow
+                    default:
                         paint.setColor(0xCCFFFFFF);
                         canvas.drawCircle(px[i], py[i], size[i] * 0.35f, paint);
                         break;
