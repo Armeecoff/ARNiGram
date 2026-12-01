@@ -1,7 +1,9 @@
 package com.exteragram.messenger.arni;
 
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -10,6 +12,7 @@ import com.exteragram.messenger.badges.BadgesController;
 import org.json.JSONObject;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.UserConfig;
+import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 
 import java.io.BufferedReader;
@@ -32,11 +35,15 @@ public class ARNiManager {
     public static final String API_BASE = "https://arnigram-api.itelegramu.workers.dev";
     public static final long ADMIN_USER_ID = 8770586876L;
 
+    // Увеличивай на +1 при каждом новом релизе APK (2, 3, 4...)
+    public static final int ARNI_VERSION_CODE = 1;
+
     private static final String PREFS_NAME = "arnigram_cosmetics";
     private static final ExecutorService executor = Executors.newCachedThreadPool();
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private static final ConcurrentHashMap<Long, JSONObject> userCosmeticsCache = new ConcurrentHashMap<>();
+    private static boolean updateCheckedThisSession = false;
 
     public interface ApiCallback {
         void onResult(boolean ok, JSONObject data, String error);
@@ -60,6 +67,87 @@ public class ARNiManager {
             return obj.optString(type, null);
         }
         return null;
+    }
+
+    /**
+     * Проверка обновлений мода через API.
+     * Показывает окно только если remoteVersionCode > ARNI_VERSION_CODE.
+     */
+    public static void checkAppUpdate(Context activityContext) {
+        if (activityContext == null || updateCheckedThisSession) return;
+        updateCheckedThisSession = true;
+
+        getRequest(API_BASE + "/api/update", (ok, data, error) -> {
+            if (!ok || data == null) return;
+            JSONObject upd = data.optJSONObject("update");
+            if (upd == null) return;
+
+            int remoteCode = upd.optInt("version_code", 0);
+            if (remoteCode <= ARNI_VERSION_CODE) {
+                return; // Установлена актуальная или более новая версия
+            }
+
+            boolean mandatory = upd.optBoolean("mandatory", false);
+            int dismissedCode = getPrefs().getInt("dismissed_update_code", 0);
+            if (!mandatory && dismissedCode >= remoteCode) {
+                return;
+            }
+
+            String versionName = upd.optString("version_name", String.valueOf(remoteCode));
+            String url = upd.optString("url", "");
+            String changelog = upd.optString("changelog", "");
+
+            StringBuilder msg = new StringBuilder();
+            msg.append(mandatory
+                    ? "Вышло обязательное обновление ARNiGram " + versionName + ".\n\n"
+                    : "Доступно обновление ARNiGram " + versionName + ".\n\n");
+            if (!changelog.isEmpty()) {
+                msg.append("Что нового:\n").append(changelog);
+            }
+
+            try {
+                AlertDialog.Builder builder = new AlertDialog.Builder(activityContext);
+                builder.setTitle(mandatory ? "Требуется обновление" : "Доступно обновление");
+                builder.setMessage(msg.toString());
+                builder.setPositiveButton("Скачать обновление", (d, w) -> {
+                    if (!url.isEmpty()) {
+                        try {
+                            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            activityContext.startActivity(intent);
+                        } catch (Exception ignored) {}
+                    }
+                });
+
+                if (!mandatory) {
+                    builder.setNegativeButton("Позже", (d, w) ->
+                            getPrefs().edit().putInt("dismissed_update_code", remoteCode).apply()
+                    );
+                }
+
+                AlertDialog dialog = builder.create();
+                dialog.setCancelable(!mandatory);
+                dialog.setCanceledOnTouchOutside(!mandatory);
+                if (mandatory) {
+                    // В обязательном режиме кнопка "Скачать" не закрывает диалог
+                    dialog.setOnShowListener(di -> {
+                        android.view.View btn = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+                        if (btn != null) {
+                            btn.setOnClickListener(v -> {
+                                if (!url.isEmpty()) {
+                                    try {
+                                        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                        activityContext.startActivity(intent);
+                                    } catch (Exception ignored) {}
+                                }
+                            });
+                        }
+                    });
+                }
+                dialog.show();
+            } catch (Exception ignored) {}
+        });
     }
 
     public static void fetchMyInventory(long userId, ApiCallback callback) {
@@ -123,12 +211,34 @@ public class ARNiManager {
         }
     }
 
+    public static void deleteItem(long userId, String itemId, ApiCallback callback) {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("user_id", userId);
+            body.put("item_id", itemId);
+            postRequest(API_BASE + "/api/delete-item", body, (ok, data, error) -> {
+                if (ok && data != null && data.optJSONObject("equipped") != null) {
+                    userCosmeticsCache.put(userId, data.optJSONObject("equipped"));
+                    BadgesController.INSTANCE.notifyBadgesChanged();
+                }
+                if (callback != null) callback.onResult(ok, data, error);
+            });
+        } catch (Exception e) {
+            if (callback != null) callback.onResult(false, null, e.getMessage());
+        }
+    }
+
     public static void equipChatGradient(long userId, long chatId, String value, ApiCallback callback) {
+        equipChatItem(userId, chatId, "name_gradient", value, callback);
+    }
+
+    public static void equipChatItem(long userId, long chatId, String type, String value, ApiCallback callback) {
         try {
             long negativeId = -Math.abs(chatId);
             JSONObject body = new JSONObject();
             body.put("user_id", userId);
             body.put("chat_id", chatId);
+            body.put("type", type);
             body.put("value", value == null ? JSONObject.NULL : value);
             postRequest(API_BASE + "/api/equip-chat", body, (ok, data, error) -> {
                 if (ok && data != null && data.optJSONObject("equipped") != null) {
