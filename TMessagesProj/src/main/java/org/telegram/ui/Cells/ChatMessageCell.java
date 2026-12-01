@@ -20787,7 +20787,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         return bottom;
     }
 
-    public void drawBackground(Canvas canvas, int left, int top, int right, int bottom, boolean pinnedTop, boolean pinnedBottom, boolean selected, int keyboardHeight) {
+public void drawBackground(Canvas canvas, int left, int top, int right, int bottom, boolean pinnedTop, boolean pinnedBottom, boolean selected, int keyboardHeight) {
         if (currentMessageObject != null && currentMessageObject.isOutOwner()) {
             if (!mediaBackground && !pinnedBottom) {
                 currentBackgroundDrawable = outBubbleDrawable(selected ? Theme.key_drawable_msgOutSelected : Theme.key_drawable_msgOut);
@@ -20828,6 +20828,21 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             currentBackgroundDrawable.setBounds(left, top, right, bottom);
             currentBackgroundDrawable.drawCached(canvas, backgroundCacheParams, widePosts);
             currentBackgroundDrawable.setAlpha(255);
+
+            // --- ВСТАВЛЕНО ДЛЯ ARNiGram ---
+            if (currentMessageObject != null) {
+                long arniSenderId = currentMessageObject.getFromChatId();
+                if (arniSenderId != 0) {
+                    org.telegram.messenger.AndroidUtilities.rectTmp.set(left, top, right, bottom);
+                    com.exteragram.messenger.arni.ARNiProfileEffects.drawMessageBorder(
+                            canvas,
+                            org.telegram.messenger.AndroidUtilities.rectTmp,
+                            org.telegram.messenger.AndroidUtilities.dp(14),
+                            arniSenderId
+                    );
+                }
+            }
+            // --- КОНЕЦ ВСТАВКИ ---
         }
 
         animateCheckboxTranslation();
