@@ -5528,17 +5528,21 @@ if (arniTargetId != 0) {
             frameLayout.addView(arniBannerView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 300));
             arniBannerView.bindUser(arniTargetId);
 
-            if (listView != null) {
-                final int[] arniBannerScroll = new int[1];
+if (listView != null) {
                 listView.addOnScrollListener(new androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
                     @Override
                     public void onScrolled(androidx.recyclerview.widget.RecyclerView recyclerView, int dx, int dy) {
-                        arniBannerScroll[0] = Math.max(0, arniBannerScroll[0] + dy);
-                        arniBannerView.setTranslationY(-arniBannerScroll[0]);
+                        View first = recyclerView.getChildAt(0);
+                        if (first == null) return;
+                        int pos = recyclerView.getChildAdapterPosition(first);
+                        if (pos == 0) {
+                            arniBannerView.setTranslationY(Math.min(0, first.getTop()));
+                        } else if (pos > 0) {
+                            arniBannerView.setTranslationY(-arniBannerView.getHeight());
+                        }
                     }
                 });
             }
-        }
         if (arniTargetId != 0) {
             frameLayout.postDelayed(() -> {
                 if (nameTextView != null) {
