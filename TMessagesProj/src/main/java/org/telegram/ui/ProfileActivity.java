@@ -5544,7 +5544,7 @@ if (listView != null) {
                 });
             }
         if (arniTargetId != 0) {
-            frameLayout.postDelayed(() -> {
+frameLayout.postDelayed(() -> {
                 if (nameTextView != null) {
                     ARNiProfileEffects.applyNameGradient(nameTextView, arniTargetId);
                 }
@@ -5558,9 +5558,21 @@ if (listView != null) {
                         avatarContainer2.addView(tag, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT));
                     }
                 }
+                if (onlineTextView != null && userId != 0) {
+                    ARNiProfileEffects.applyCustomStatus(onlineTextView, userId);
+                }
+                if (avatarContainer != null && userId != 0) {
+                    ARNiProfileEffects.TapParticlesOverlay tapOverlay = new ARNiProfileEffects.TapParticlesOverlay(context);
+                    frameLayout.addView(tapOverlay, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+                    avatarContainer.setOnTouchListener((v, ev) -> {
+                        if (ev.getAction() == MotionEvent.ACTION_DOWN) {
+                            tapOverlay.burst(v.getX() + ev.getX(), v.getY() + ev.getY(), userId);
+                        }
+                        return false;
+                    });
+                }
             }, 350);
         }
-
         animatedStatusView = new AnimatedStatusView(context, 20, 60);
         animatedStatusView.setPivotX(dp(30));
         animatedStatusView.setPivotY(dp(30));
@@ -5582,13 +5594,16 @@ if (listView != null) {
 
             CanvasButton canvasButton;
 
-            @Override
+@Override
             protected void dispatchDraw(Canvas canvas) {
                 super.dispatchDraw(canvas);
                 if (arniTagView[0] != null && onlineTextView != null) {
                     arniTagView[0].setTranslationX(onlineTextView.getX());
                     arniTagView[0].setTranslationY(onlineTextView.getY() + onlineTextView.getMeasuredHeight() + dp(4));
                     arniTagView[0].setAlpha(onlineTextView.getAlpha());
+                }
+                if (onlineTextView != null && userId != 0) {
+                    ARNiProfileEffects.applyCustomStatus(onlineTextView, userId);
                 }
                 if (transitionTitleText != null) {
                     canvas.save();
