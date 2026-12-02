@@ -306,17 +306,25 @@ public static boolean applyPaintGradient(Paint paint, long dialogId, float width
     /**
      * Рисует цветную или градиентную рамку вокруг пузыря сообщения (msg_border).
      */
-    public static void drawMessageBorder(Canvas canvas, RectF rect, float radius, long senderId) {
+public static void drawMessageBorder(Canvas canvas, RectF rect, float radius, long senderId) {
         if (canvas == null || rect == null || senderId == 0) return;
         String raw = ARNiManager.getEquippedValue(senderId, "msg_border");
-        if (raw == null || raw.trim().isEmpty()) return;
+        if (raw == null) {
+            if (ARNiManager.getCachedCosmetics(senderId) == null && requestedIds.add(senderId)) {
+                ARNiManager.fetchUsersCosmetics(Collections.singletonList(senderId), () ->
+                        mainHandler.post(BadgesController.INSTANCE::notifyBadgesChanged)
+                );
+            }
+            return;
+        }
+        if (raw.trim().isEmpty()) return;
 
         int[] colors = parseColors(raw);
         if (colors == null || colors.length == 0) return;
 
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(AndroidUtilities.dp(1.8f));
+        p.setStrokeWidth(AndroidUtilities.dp(2.2f));
         if (colors.length >= 2) {
             p.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom, colors, null, Shader.TileMode.CLAMP));
         } else {
