@@ -20835,13 +20835,19 @@ public void drawBackground(Canvas canvas, int left, int top, int right, int bott
                         ? org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId()
                         : currentMessageObject.getFromChatId();
                 if (arniSenderId != 0) {
-                    org.telegram.messenger.AndroidUtilities.rectTmp.set(left, top, right, bottom);
-                    com.exteragram.messenger.arni.ARNiProfileEffects.drawMessageBorder(
-                            canvas,
-                            org.telegram.messenger.AndroidUtilities.rectTmp,
-                            org.telegram.messenger.AndroidUtilities.dp(14),
-                            arniSenderId
-                    );
+                    android.graphics.Rect b = currentBackgroundDrawable.getBounds();
+                    if (b.width() > 0 && b.height() > 0) {
+                        float pad = org.telegram.messenger.AndroidUtilities.dp(1.5f);
+                        org.telegram.messenger.AndroidUtilities.rectTmp.set(
+                                b.left + pad, b.top + pad, b.right - pad, b.bottom - pad
+                        );
+                        com.exteragram.messenger.arni.ARNiProfileEffects.drawMessageBorder(
+                                canvas,
+                                org.telegram.messenger.AndroidUtilities.rectTmp,
+                                org.telegram.messenger.AndroidUtilities.dp(14),
+                                arniSenderId
+                        );
+                    }
                 }
             }
             // --- КОНЕЦ ВСТАВКИ ---
