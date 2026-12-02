@@ -19644,7 +19644,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     }
                 }
             }
-            // --- ВСТАВЛЕНО ДЛЯ ARNiGram ---
+// --- ВСТАВЛЕНО ДЛЯ ARNiGram ---
             if (currentMessageObject != null && !currentMessageObject.isRoundVideo()) {
                 long arniSenderId = currentMessageObject.isOutOwner()
                         ? org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId()
@@ -19652,14 +19652,23 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 if (arniSenderId != 0) {
                     android.graphics.Rect b = currentBackgroundDrawable.getBounds();
                     if (b.width() > 0 && b.height() > 0) {
-                        float pad = org.telegram.messenger.AndroidUtilities.dp(1.5f);
+                        boolean isOut = currentMessageObject.isOutOwner();
+                        float padLeft = org.telegram.messenger.AndroidUtilities.dp(isOut ? 2.5f : 8.5f);
+                        float padRight = org.telegram.messenger.AndroidUtilities.dp(isOut ? 8.5f : 2.5f);
+                        float padVert = org.telegram.messenger.AndroidUtilities.dp(2f);
                         org.telegram.messenger.AndroidUtilities.rectTmp.set(
-                                b.left + pad, b.top + pad, b.right - pad, b.bottom - pad
+                                b.left + padLeft,
+                                b.top + padVert,
+                                b.right - padRight,
+                                b.bottom - padVert
+                        );
+                        float radius = org.telegram.messenger.AndroidUtilities.dp(
+                                Math.max(4, org.telegram.messenger.SharedConfig.bubbleRadius)
                         );
                         com.exteragram.messenger.arni.ARNiProfileEffects.drawMessageBorder(
                                 canvas,
                                 org.telegram.messenger.AndroidUtilities.rectTmp,
-                                org.telegram.messenger.AndroidUtilities.dp(16),
+                                radius,
                                 arniSenderId
                         );
                     }
