@@ -90,29 +90,43 @@ public class ARNiEmojiHelper {
     public static void decodeIntoMessage(TLRPC.Message message) {
         if (message == null || message.message == null || !message.message.contains(PREFIX)) return;
 
-        String text = message.message;
+        StringBuilder sb = new StringBuilder(message.message);
         if (message.entities == null) {
             message.entities = new ArrayList<>();
         }
 
         int searchFrom = 0;
         while (true) {
-            int start = text.indexOf(PREFIX, searchFrom);
+            int start = sb.indexOf(PREFIX, searchFrom);
             if (start == -1) break;
-            int end = text.indexOf(SUFFIX, start + PREFIX.length());
+            int end = sb.indexOf(SUFFIX, start + PREFIX.length());
             if (end == -1) break;
 
             int blockEnd = end + SUFFIX.length();
-            if (blockEnd < text.length() && text.charAt(blockEnd) == TAIL_GUARD.charAt(0)) {
+            if (blockEnd < sb.length() && sb.charAt(blockEnd) == TAIL_GUARD.charAt(0)) {
                 blockEnd++;
             }
 
-            String payload = text.substring(start + PREFIX.length(), end);
+            String payload = sb.substring(start + PREFIX.length(), end);
             long docId = decodeId(payload);
 
+            // Вырезаем невидимый блок из текста, чтобы Telegram увидел чистый эмодзи (emojiOnly)
+            int removeLen = blockEnd - start;
+            sb.delete(start, blockEnd);
+
+            // Сдвигаем существующие entities после вырезанного участка
+            for (TLRPC.MessageEntity e : message.entities) {
+                if (e.offset >= blockEnd) {
+                    e.offset -= removeLen;
+                } else if (e.offset + e.length > start) {
+                    int overlap = Math.min(removeLen, (e.offset + e.length) - start);
+                    e.length = Math.max(0, e.length - overlap);
+                }
+            }
+
             if (docId != 0 && start > 0) {
-                int emojiStart = findEmojiStart(text, start);
-                int length = blockEnd - emojiStart;
+                int emojiStart = findEmojiStart(sb.toString(), start);
+                int length = start - emojiStart;
 
                 boolean alreadyExists = false;
                 for (TLRPC.MessageEntity e : message.entities) {
@@ -130,11 +144,13 @@ public class ARNiEmojiHelper {
                     message.entities.add(entity);
                 }
             }
-            searchFrom = blockEnd;
+            searchFrom = start;
         }
+
+        message.message = sb.toString();
     }
 
-private static int findEmojiStart(String text, int beforeIndex) {
+    private static int findEmojiStart(String text, int beforeIndex) {
         int i = beforeIndex;
         while (i > 0) {
             if (text.charAt(i - 1) == '\uFE0F' || text.charAt(i - 1) == '\u20E3') {
