@@ -1,4 +1,7 @@
 package com.exteragram.messenger.arni;
+import android.animation.ValueAnimator;
+import android.view.animation.LinearInterpolator;
+import java.util.WeakHashMap;
 
 import android.content.Context;
 import android.graphics.Bitmap;
@@ -58,7 +61,7 @@ public class ARNiProfileEffects {
     private static final int[] RAINBOW_COLORS = {
             0xFFFF3B30, 0xFFFF9500, 0xFFFFCC00, 0xFF34C759, 0xFF007AFF, 0xFFAF52DE
     };
-
+private static final WeakHashMap<SimpleTextView, ValueAnimator> nameAnimators = new WeakHashMap<>();
     /**
      * Контейнер для шапки профиля/канала/группы:
      * фото-баннер / видео-баннер / анимированный градиент + частицы.
@@ -232,7 +235,7 @@ public class ARNiProfileEffects {
     /**
      * Градиент + свечение (name_glow) для SimpleTextView (профиль, шапка чата/канала).
      */
-    public static void applyNameGradient(SimpleTextView nameView, long dialogId) {
+public static void applyNameGradient(SimpleTextView nameView, long dialogId) {
         if (nameView == null || dialogId == 0) return;
 
         String gradVal = ARNiManager.getEquippedValue(dialogId, "name_gradient");
@@ -245,9 +248,34 @@ public class ARNiProfileEffects {
             return;
         }
 
-        if (isValidGradient(gradVal)) {
+        // Останавливаем старую анимацию, если была
+        ValueAnimator oldAnim = nameAnimators.remove(nameView);
+        if (oldAnim != null) {
+            oldAnim.cancel();
+        }
+
+        int[] colors = isValidGradient(gradVal) ? parseColors(gradVal) : null;
+        if (colors != null && colors.length >= 2) {
             float width = Math.max(nameView.getTextWidth(), AndroidUtilities.dp(120));
-            nameView.getPaint().setShader(createGradientShader(gradVal, width));
+            LinearGradient shader = new LinearGradient(0, 0, width, 0, colors, null, Shader.TileMode.MIRROR);
+            Matrix matrix = new Matrix();
+            nameView.getPaint().setShader(shader);
+
+            ValueAnimator anim = ValueAnimator.ofFloat(0f, width * 2f);
+            anim.setDuration(2600);
+            anim.setRepeatCount(ValueAnimator.INFINITE);
+            anim.setInterpolator(new LinearInterpolator());
+            anim.addUpdateListener(a -> {
+                if (!nameView.isAttachedToWindow()) {
+                    a.cancel();
+                    return;
+                }
+                matrix.setTranslate((float) a.getAnimatedValue(), 0f);
+                shader.setLocalMatrix(matrix);
+                nameView.invalidate();
+            });
+            anim.start();
+            nameAnimators.put(nameView, anim);
         } else {
             nameView.getPaint().setShader(null);
         }
@@ -688,6 +716,113 @@ private static class AvatarFrameDrawable extends Drawable {
                 }
             }
             postInvalidateOnAnimation();
+        }
+    }
+    /**
+     * Заменяет текст «В сети» на кастомный статус (custom_status), если он установлен.
+     */
+    public static void applyCustomStatus(SimpleTextView onlineView, long userId) {
+        if (onlineView == null || userId == 0) return;
+        String status = ARNiManager.getEquippedValue(userId, "custom_status");
+        if (status == null || status.trim().isEmpty()) return;
+        String clean = status.trim();
+        if (clean.length() > 40) clean = clean.substring(0, 40);
+        CharSequence current = onlineView.getText();
+        if (current == null || !clean.contentEquals(current)) {
+            onlineView.setText(clean);
+        }
+    }
+
+    /**
+     * Слой для взрыва частиц при тапе на аватарку (tap_particles).
+     */
+    public static class TapParticlesOverlay extends View {
+        private static class BurstParticle {
+            float x, y, vx, vy, size, alpha;
+            int color;
+            String symbol;
+        }
+
+        private final ArrayList<BurstParticle> list = new ArrayList<>();
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Random rnd = new Random();
+
+        public TapParticlesOverlay(Context context) {
+            super(context);
+            setClickable(false);
+            setFocusable(false);
+            paint.setTextAlign(Paint.Align.CENTER);
+        }
+
+        public void burst(float cx, float cy, long userId) {
+            String mode = ARNiManager.getEquippedValue(userId, "tap_particles");
+            if (mode == null || mode.trim().isEmpty()) return;
+            mode = mode.trim().toLowerCase();
+
+            for (int i = 0; i < 18; i++) {
+                BurstParticle p = new BurstParticle();
+                double angle = rnd.nextDouble() * Math.PI * 2;
+                float spd = AndroidUtilities.dp(2.5f) + rnd.nextFloat() * AndroidUtilities.dp(5.5f);
+                p.x = cx;
+                p.y = cy;
+                p.vx = (float) Math.cos(angle) * spd;
+                p.vy = (float) Math.sin(angle) * spd - AndroidUtilities.dp(1.5f);
+                p.size = AndroidUtilities.dp(12) + rnd.nextFloat() * AndroidUtilities.dp(8);
+                p.alpha = 1f;
+
+                switch (mode) {
+                    case "stars":
+                        p.symbol = "✦";
+                        p.color = 0xFFFFD54F;
+                        break;
+                    case "sparkles":
+                        p.symbol = "✧";
+                        p.color = 0xFFFFFFFF;
+                        break;
+                    case "fire":
+                        p.symbol = "🔥";
+                        p.color = 0xFFFF6D00;
+                        break;
+                    case "sakura":
+                        p.symbol = "❀";
+                        p.color = 0xFFFFB7C5;
+                        break;
+                    default: // hearts
+                        p.symbol = "♥";
+                        p.color = 0xFFFF4081;
+                        break;
+                }
+                list.add(p);
+            }
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (list.isEmpty()) return;
+
+            for (int i = list.size() - 1; i >= 0; i--) {
+                BurstParticle p = list.get(i);
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += AndroidUtilities.dp(0.18f); // лёгкая гравитация
+                p.alpha -= 0.032f;
+
+                if (p.alpha <= 0f) {
+                    list.remove(i);
+                    continue;
+                }
+
+                paint.setColor(p.color);
+                paint.setAlpha((int) (255 * p.alpha));
+                paint.setTextSize(p.size);
+                canvas.drawText(p.symbol, p.x, p.y, paint);
+            }
+
+            if (!list.isEmpty()) {
+                postInvalidateOnAnimation();
+            }
         }
     }
 }
