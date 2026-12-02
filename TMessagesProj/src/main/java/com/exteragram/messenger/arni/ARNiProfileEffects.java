@@ -1,12 +1,9 @@
 package com.exteragram.messenger.arni;
-import android.animation.ValueAnimator;
-import android.view.animation.LinearInterpolator;
-import java.util.WeakHashMap;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -28,6 +25,7 @@ import android.os.Looper;
 import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
+import android.view.animation.LinearInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -36,6 +34,7 @@ import com.exteragram.messenger.badges.BadgesController;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.ui.ActionBar.SimpleTextView;
 
 import java.io.File;
@@ -47,7 +46,7 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Random;
-import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -56,12 +55,36 @@ public class ARNiProfileEffects {
 
     private static final ExecutorService mediaExecutor = Executors.newCachedThreadPool();
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private static final Set<Long> requestedIds = ConcurrentHashMap.newKeySet();
+    private static final ConcurrentHashMap<Long, Long> lastFetchTime = new ConcurrentHashMap<>();
+    private static final long CACHE_TTL_MS = 120_000L; // автообновление раз в 2 минуты
 
     private static final int[] RAINBOW_COLORS = {
             0xFFFF3B30, 0xFFFF9500, 0xFFFFCC00, 0xFF34C759, 0xFF007AFF, 0xFFAF52DE
     };
-private static final WeakHashMap<SimpleTextView, ValueAnimator> nameAnimators = new WeakHashMap<>();
+    private static final WeakHashMap<SimpleTextView, ValueAnimator> nameAnimators = new WeakHashMap<>();
+
+    private static boolean shouldFetch(long id) {
+        if (id == 0) return false;
+        long now = System.currentTimeMillis();
+        Long last = lastFetchTime.get(id);
+        if (last != null && now - last < CACHE_TTL_MS) {
+            return false;
+        }
+        lastFetchTime.put(id, now);
+        return true;
+    }
+
+    /**
+     * Мгновенно сбрасывает таймер кэша и перерисовывает UI (вызывать при изменениях в ARNiCustomizationActivity).
+     */
+    public static void forceRefresh() {
+        lastFetchTime.clear();
+        mainHandler.post(() -> {
+            BadgesController.INSTANCE.notifyBadgesChanged();
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.mainUserInfoChanged);
+        });
+    }
+
     /**
      * Контейнер для шапки профиля/канала/группы:
      * фото-баннер / видео-баннер / анимированный градиент + частицы.
@@ -73,6 +96,7 @@ private static final WeakHashMap<SimpleTextView, ValueAnimator> nameAnimators = 
         private Surface videoSurface;
         private ParticlesView particlesView;
         private long boundTargetId = 0;
+        private String lastAppliedKey = null;
 
         public BannerOverlayView(Context context) {
             super(context);
@@ -85,7 +109,7 @@ private static final WeakHashMap<SimpleTextView, ValueAnimator> nameAnimators = 
             boundTargetId = targetId;
             applyCached(targetId);
 
-            if (ARNiManager.getCachedCosmetics(targetId) == null) {
+            if (shouldFetch(targetId)) {
                 ARNiManager.fetchUsersCosmetics(Collections.singletonList(targetId), () ->
                         mainHandler.post(() -> {
                             if (boundTargetId == targetId) {
@@ -97,13 +121,23 @@ private static final WeakHashMap<SimpleTextView, ValueAnimator> nameAnimators = 
         }
 
         private void applyCached(long targetId) {
-            releaseVideo();
-            removeAllViews();
-
             String videoUrl = ARNiManager.getEquippedValue(targetId, "banner_video");
             String photoUrl = ARNiManager.getEquippedValue(targetId, "banner_photo");
             String bannerGrad = ARNiManager.getEquippedValue(targetId, "banner_gradient");
             String particles = ARNiManager.getEquippedValue(targetId, "profile_particles");
+
+            String currentKey = (videoUrl != null ? videoUrl : "") + "|" +
+                    (photoUrl != null ? photoUrl : "") + "|" +
+                    (bannerGrad != null ? bannerGrad : "") + "|" +
+                    (particles != null ? particles : "");
+
+            if (currentKey.equals(lastAppliedKey)) {
+                return;
+            }
+            lastAppliedKey = currentKey;
+
+            releaseVideo();
+            removeAllViews();
 
             boolean hasBanner = false;
             if (videoUrl != null && !videoUrl.isEmpty()) {
@@ -235,20 +269,18 @@ private static final WeakHashMap<SimpleTextView, ValueAnimator> nameAnimators = 
     /**
      * Градиент + свечение (name_glow) для SimpleTextView (профиль, шапка чата/канала).
      */
-public static void applyNameGradient(SimpleTextView nameView, long dialogId) {
+    public static void applyNameGradient(SimpleTextView nameView, long dialogId) {
         if (nameView == null || dialogId == 0) return;
+
+        if (shouldFetch(dialogId)) {
+            ARNiManager.fetchUsersCosmetics(Collections.singletonList(dialogId), () ->
+                    mainHandler.post(() -> applyNameGradient(nameView, dialogId))
+            );
+        }
 
         String gradVal = ARNiManager.getEquippedValue(dialogId, "name_gradient");
         String glowVal = ARNiManager.getEquippedValue(dialogId, "name_glow");
 
-        if (gradVal == null && glowVal == null && ARNiManager.getCachedCosmetics(dialogId) == null && requestedIds.add(dialogId)) {
-            ARNiManager.fetchUsersCosmetics(Collections.singletonList(dialogId), () ->
-                    mainHandler.post(() -> applyNameGradient(nameView, dialogId))
-            );
-            return;
-        }
-
-        // Останавливаем старую анимацию, если была
         ValueAnimator oldAnim = nameAnimators.remove(nameView);
         if (oldAnim != null) {
             oldAnim.cancel();
@@ -296,23 +328,19 @@ public static void applyNameGradient(SimpleTextView nameView, long dialogId) {
     /**
      * Градиент + свечение для Paint (список чатов DialogCell, имена в сообщениях).
      */
-public static boolean applyPaintGradient(Paint paint, long dialogId, float width) {
+    public static boolean applyPaintGradient(Paint paint, long dialogId, float width) {
         if (paint == null || dialogId == 0) return false;
 
-        // Сбрасываем свечение от предыдущего чата в списке
         paint.clearShadowLayer();
+
+        if (shouldFetch(dialogId)) {
+            ARNiManager.fetchUsersCosmetics(Collections.singletonList(dialogId), () ->
+                    mainHandler.post(BadgesController.INSTANCE::notifyBadgesChanged)
+            );
+        }
 
         String value = ARNiManager.getEquippedValue(dialogId, "name_gradient");
         String glowVal = ARNiManager.getEquippedValue(dialogId, "name_glow");
-        if (value == null && glowVal == null && ARNiManager.getCachedCosmetics(dialogId) == null && requestedIds.add(dialogId)) {
-            ARNiManager.fetchUsersCosmetics(Collections.singletonList(dialogId), () -> {
-                if (ARNiManager.getEquippedValue(dialogId, "name_gradient") != null ||
-                        ARNiManager.getEquippedValue(dialogId, "name_glow") != null) {
-                    mainHandler.post(BadgesController.INSTANCE::notifyBadgesChanged);
-                }
-            });
-            return false;
-        }
 
         boolean applied = false;
         if (isValidGradient(value)) {
@@ -334,18 +362,17 @@ public static boolean applyPaintGradient(Paint paint, long dialogId, float width
     /**
      * Рисует цветную или градиентную рамку вокруг пузыря сообщения (msg_border).
      */
-public static void drawMessageBorder(Canvas canvas, RectF rect, float radius, long senderId) {
+    public static void drawMessageBorder(Canvas canvas, RectF rect, float radius, long senderId) {
         if (canvas == null || rect == null || senderId == 0) return;
-        String raw = ARNiManager.getEquippedValue(senderId, "msg_border");
-        if (raw == null) {
-            if (ARNiManager.getCachedCosmetics(senderId) == null && requestedIds.add(senderId)) {
-                ARNiManager.fetchUsersCosmetics(Collections.singletonList(senderId), () ->
-                        mainHandler.post(BadgesController.INSTANCE::notifyBadgesChanged)
-                );
-            }
-            return;
+
+        if (shouldFetch(senderId)) {
+            ARNiManager.fetchUsersCosmetics(Collections.singletonList(senderId), () ->
+                    mainHandler.post(BadgesController.INSTANCE::notifyBadgesChanged)
+            );
         }
-        if (raw.trim().isEmpty()) return;
+
+        String raw = ARNiManager.getEquippedValue(senderId, "msg_border");
+        if (raw == null || raw.trim().isEmpty()) return;
 
         int[] colors = parseColors(raw);
         if (colors == null || colors.length == 0) return;
@@ -398,7 +425,6 @@ public static void drawMessageBorder(Canvas canvas, RectF rect, float radius, lo
 
     /**
      * Рамка аватара (avatar_frame): поддерживает цвет, градиент, rainbow и свечение.
-     * Примеры: "#FF007F", "#FF007F,#00E5FF", "rainbow|glow:#FF007F", "glow:#00E5FF".
      */
     public static void applyAvatarFrame(View avatarContainer, long userId) {
         if (avatarContainer == null || userId == 0) return;
@@ -518,7 +544,7 @@ public static void drawMessageBorder(Canvas canvas, RectF rect, float radius, lo
     /**
      * Кастомная рамка аватарки с поддержкой кругового градиента и неонового свечения.
      */
-private static class AvatarFrameDrawable extends Drawable {
+    private static class AvatarFrameDrawable extends Drawable {
         private final int[] strokeColors;
         private final int glowColor;
         private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -542,7 +568,6 @@ private static class AvatarFrameDrawable extends Drawable {
             float cy = b.centerY();
             float r = Math.min(b.width(), b.height()) / 2f - AndroidUtilities.dp(1.2f);
 
-            // Мягкое многослойное свечение без BlurMaskFilter
             if (glowColor != 0) {
                 int baseRgb = glowColor & 0x00FFFFFF;
                 glowPaint.setColor(0x22000000 | baseRgb);
@@ -576,6 +601,7 @@ private static class AvatarFrameDrawable extends Drawable {
         @Override public void setColorFilter(ColorFilter cf) { strokePaint.setColorFilter(cf); }
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
+
     /**
      * Переливающийся анимированный градиент для шапки профиля (banner_gradient).
      */
@@ -718,6 +744,7 @@ private static class AvatarFrameDrawable extends Drawable {
             postInvalidateOnAnimation();
         }
     }
+
     /**
      * Заменяет текст «В сети» на кастомный статус (custom_status), если он установлен.
      */
@@ -806,7 +833,7 @@ private static class AvatarFrameDrawable extends Drawable {
                 BurstParticle p = list.get(i);
                 p.x += p.vx;
                 p.y += p.vy;
-                p.vy += AndroidUtilities.dp(0.18f); // лёгкая гравитация
+                p.vy += AndroidUtilities.dp(0.18f);
                 p.alpha -= 0.032f;
 
                 if (p.alpha <= 0f) {
