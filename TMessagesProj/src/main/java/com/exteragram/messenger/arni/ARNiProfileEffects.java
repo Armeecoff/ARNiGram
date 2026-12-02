@@ -268,8 +268,11 @@ public class ARNiProfileEffects {
     /**
      * Градиент + свечение для Paint (список чатов DialogCell, имена в сообщениях).
      */
-    public static boolean applyPaintGradient(Paint paint, long dialogId, float width) {
+public static boolean applyPaintGradient(Paint paint, long dialogId, float width) {
         if (paint == null || dialogId == 0) return false;
+
+        // Сбрасываем свечение от предыдущего чата в списке
+        paint.clearShadowLayer();
 
         String value = ARNiManager.getEquippedValue(dialogId, "name_gradient");
         String glowVal = ARNiManager.getEquippedValue(dialogId, "name_glow");
@@ -490,13 +493,13 @@ public class ARNiProfileEffects {
             this.glowColor = glowColor;
 
             strokePaint.setStyle(Paint.Style.STROKE);
-            strokePaint.setStrokeWidth(AndroidUtilities.dp(3.2f));
+            strokePaint.setStrokeWidth(AndroidUtilities.dp(2.6f));
 
             glowPaint.setStyle(Paint.Style.STROKE);
-            glowPaint.setStrokeWidth(AndroidUtilities.dp(6f));
+            glowPaint.setStrokeWidth(AndroidUtilities.dp(4.5f));
             if (glowColor != 0) {
                 glowPaint.setColor(glowColor);
-                glowPaint.setMaskFilter(new BlurMaskFilter(AndroidUtilities.dp(7), BlurMaskFilter.Blur.NORMAL));
+                glowPaint.setMaskFilter(new BlurMaskFilter(AndroidUtilities.dp(3.5f), BlurMaskFilter.Blur.NORMAL));
             }
         }
 
@@ -506,7 +509,9 @@ public class ARNiProfileEffects {
             if (b.width() <= 0 || b.height() <= 0) return;
             float cx = b.centerX();
             float cy = b.centerY();
-            float r = Math.min(b.width(), b.height()) / 2f - AndroidUtilities.dp(2f);
+            // Отступаем от краёв, чтобы свечение не обрезалось квадратом
+            float inset = glowColor != 0 ? AndroidUtilities.dp(5f) : AndroidUtilities.dp(2f);
+            float r = Math.min(b.width(), b.height()) / 2f - inset;
 
             if (glowColor != 0) {
                 canvas.drawCircle(cx, cy, r, glowPaint);
@@ -529,7 +534,6 @@ public class ARNiProfileEffects {
         @Override public void setColorFilter(ColorFilter cf) { strokePaint.setColorFilter(cf); }
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
-
     /**
      * Переливающийся анимированный градиент для шапки профиля (banner_gradient).
      */
