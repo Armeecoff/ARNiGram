@@ -53,7 +53,9 @@ public class ARNiCustomizationActivity extends BaseFragment {
             "name_glow",         // Свечение ника (#HEX)
             "avatar_frame",      // Рамка аватарки (#HEX1,#HEX2|glow:#HEX)
             "custom_tag",        // Тег профиля (ТЕКСТ|#HEX)
+            "custom_status",     // Статус вместо «В сети»
             "profile_particles", // Частицы (snow/stars/hearts/sakura/fire/rain/matrix/sparkles)
+            "tap_particles",     // Взрыв частиц по тапу (hearts/stars/sparkles/fire/sakura)
             "msg_border",        // Рамка сообщений (#HEX или #HEX1,#HEX2)
             "badge_emoji",       // Премиум эмодзи (document_id)
             "badge_image",       // Картинка-значок (URL PNG/GIF)
@@ -68,7 +70,9 @@ public class ARNiCustomizationActivity extends BaseFragment {
             "Свечение ника (#HEX)",
             "Рамка аватарки (#HEX1,#HEX2|glow:#HEX)",
             "Тег профиля (ТЕКСТ|#HEX)",
+            "Статус вместо «В сети» (до 40 символов)",
             "Частицы профиля (snow/stars/hearts/sakura/fire/rain/matrix/sparkles)",
+            "Взрыв частиц по тапу (hearts/stars/sparkles/fire/sakura)",
             "Рамка сообщений (#HEX или #HEX1,#HEX2)",
             "Эмодзи-значок (Telegram ID)",
             "Картинка-значок (URL)",
@@ -92,10 +96,14 @@ public class ARNiCustomizationActivity extends BaseFragment {
                 return "Свечение ника";
             case "profile_particles":
                 return "Частицы";
+            case "tap_particles":
+                return "Взрыв частиц";
             case "avatar_frame":
                 return "Рамка аватара";
             case "custom_tag":
                 return "Тег профиля";
+            case "custom_status":
+                return "Статус профиля";
             case "msg_border":
                 return "Рамка сообщений";
             case "badge_emoji":
