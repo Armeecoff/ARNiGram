@@ -19645,6 +19645,29 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 }
             }
         }
+            // --- ВСТАВЛЕНО ДЛЯ ARNiGram ---
+            if (currentMessageObject != null && !currentMessageObject.isRoundVideo()) {
+                long arniSenderId = currentMessageObject.isOutOwner()
+                        ? org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId()
+                        : currentMessageObject.getFromChatId();
+                if (arniSenderId != 0) {
+                    android.graphics.Rect b = currentBackgroundDrawable.getBounds();
+                    if (b.width() > 0 && b.height() > 0) {
+                        float pad = org.telegram.messenger.AndroidUtilities.dp(1.5f);
+                        org.telegram.messenger.AndroidUtilities.rectTmp.set(
+                                b.left + pad, b.top + pad, b.right - pad, b.bottom - pad
+                        );
+                        com.exteragram.messenger.arni.ARNiProfileEffects.drawMessageBorder(
+                                canvas,
+                                org.telegram.messenger.AndroidUtilities.rectTmp,
+                                org.telegram.messenger.AndroidUtilities.dp(16),
+                                arniSenderId
+                        );
+                    }
+                }
+            }
+            // --- КОНЕЦ ВСТАВКИ ---
+        }
         if (currentMessageObject != null && currentMessageObject.isRoundVideo()) {
             currentBackgroundDrawable.setRoundingRadius(0);
         }
