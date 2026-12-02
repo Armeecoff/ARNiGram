@@ -5543,6 +5543,7 @@ if (listView != null) {
                     }
                 });
             }
+    }
         if (arniTargetId != 0) {
 frameLayout.postDelayed(() -> {
                 if (nameTextView != null) {
