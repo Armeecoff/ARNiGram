@@ -19644,7 +19644,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     }
                 }
             }
-        }
             // --- ВСТАВЛЕНО ДЛЯ ARNiGram ---
             if (currentMessageObject != null && !currentMessageObject.isRoundVideo()) {
                 long arniSenderId = currentMessageObject.isOutOwner()
