@@ -482,7 +482,7 @@ public static boolean applyPaintGradient(Paint paint, long dialogId, float width
     /**
      * Кастомная рамка аватарки с поддержкой кругового градиента и неонового свечения.
      */
-    private static class AvatarFrameDrawable extends Drawable {
+private static class AvatarFrameDrawable extends Drawable {
         private final int[] strokeColors;
         private final int glowColor;
         private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -493,14 +493,9 @@ public static boolean applyPaintGradient(Paint paint, long dialogId, float width
             this.glowColor = glowColor;
 
             strokePaint.setStyle(Paint.Style.STROKE);
-            strokePaint.setStrokeWidth(AndroidUtilities.dp(2.6f));
+            strokePaint.setStrokeWidth(AndroidUtilities.dp(2.5f));
 
             glowPaint.setStyle(Paint.Style.STROKE);
-            glowPaint.setStrokeWidth(AndroidUtilities.dp(4.5f));
-            if (glowColor != 0) {
-                glowPaint.setColor(glowColor);
-                glowPaint.setMaskFilter(new BlurMaskFilter(AndroidUtilities.dp(3.5f), BlurMaskFilter.Blur.NORMAL));
-            }
         }
 
         @Override
@@ -509,13 +504,24 @@ public static boolean applyPaintGradient(Paint paint, long dialogId, float width
             if (b.width() <= 0 || b.height() <= 0) return;
             float cx = b.centerX();
             float cy = b.centerY();
-            // Отступаем от краёв, чтобы свечение не обрезалось квадратом
-            float inset = glowColor != 0 ? AndroidUtilities.dp(5f) : AndroidUtilities.dp(2f);
-            float r = Math.min(b.width(), b.height()) / 2f - inset;
+            float r = Math.min(b.width(), b.height()) / 2f - AndroidUtilities.dp(1.2f);
 
+            // Мягкое многослойное свечение без BlurMaskFilter
             if (glowColor != 0) {
+                int baseRgb = glowColor & 0x00FFFFFF;
+                glowPaint.setColor(0x22000000 | baseRgb);
+                glowPaint.setStrokeWidth(AndroidUtilities.dp(8f));
+                canvas.drawCircle(cx, cy, r - AndroidUtilities.dp(1.5f), glowPaint);
+
+                glowPaint.setColor(0x44000000 | baseRgb);
+                glowPaint.setStrokeWidth(AndroidUtilities.dp(5f));
+                canvas.drawCircle(cx, cy, r - AndroidUtilities.dp(0.8f), glowPaint);
+
+                glowPaint.setColor(0x77000000 | baseRgb);
+                glowPaint.setStrokeWidth(AndroidUtilities.dp(3f));
                 canvas.drawCircle(cx, cy, r, glowPaint);
             }
+
             if (strokeColors != null && strokeColors.length > 0) {
                 if (strokeColors.length >= 2) {
                     int[] loop = new int[strokeColors.length + 1];
