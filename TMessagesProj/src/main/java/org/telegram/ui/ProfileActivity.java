@@ -5523,10 +5523,21 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
      long arniTargetId = userId != 0 ? userId : (chatId != 0 ? -Math.abs(chatId) : 0);
         final TextView[] arniTagView = new TextView[1];
 
-        if (arniTargetId != 0) {
+if (arniTargetId != 0) {
             ARNiProfileEffects.BannerOverlayView arniBannerView = new ARNiProfileEffects.BannerOverlayView(context);
             frameLayout.addView(arniBannerView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 300));
             arniBannerView.bindUser(arniTargetId);
+
+            if (listView != null) {
+                final int[] arniBannerScroll = new int[1];
+                listView.addOnScrollListener(new androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
+                    @Override
+                    public void onScrolled(androidx.recyclerview.widget.RecyclerView recyclerView, int dx, int dy) {
+                        arniBannerScroll[0] = Math.max(0, arniBannerScroll[0] + dy);
+                        arniBannerView.setTranslationY(-arniBannerScroll[0]);
+                    }
+                });
+            }
         }
         if (arniTargetId != 0) {
             frameLayout.postDelayed(() -> {
