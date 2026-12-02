@@ -5521,6 +5521,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         topView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
         frameLayout.addView(topView);
      long arniTargetId = userId != 0 ? userId : (chatId != 0 ? -Math.abs(chatId) : 0);
+        final ARNiProfileEffects.TapParticlesOverlay[] arniTapOverlay = new ARNiProfileEffects.TapParticlesOverlay[1];
         final TextView[] arniTagView = new TextView[1];
 
 if (arniTargetId != 0) {
@@ -5530,20 +5531,24 @@ if (arniTargetId != 0) {
 
 if (listView != null) {
                 listView.addOnScrollListener(new androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
-                    @Override
+                 @Override
                     public void onScrolled(androidx.recyclerview.widget.RecyclerView recyclerView, int dx, int dy) {
                         View first = recyclerView.getChildAt(0);
                         if (first == null) return;
                         int pos = recyclerView.getChildAdapterPosition(first);
                         if (pos == 0) {
-                            arniBannerView.setTranslationY(Math.min(0, first.getTop()));
+                            int top = Math.min(0, first.getTop());
+                            arniBannerView.setTranslationY(top);
+                            float alpha = 1f + (top / (float) AndroidUtilities.dp(140));
+                            arniBannerView.setAlpha(Math.max(0f, Math.min(1f, alpha)));
                         } else if (pos > 0) {
                             arniBannerView.setTranslationY(-arniBannerView.getHeight());
+                            arniBannerView.setAlpha(0f);
                         }
                     }
                 });
             }
-    }
+        }
         if (arniTargetId != 0) {
 frameLayout.postDelayed(() -> {
                 if (nameTextView != null) {
@@ -5562,15 +5567,9 @@ frameLayout.postDelayed(() -> {
                 if (onlineTextView != null && userId != 0) {
                     ARNiProfileEffects.applyCustomStatus(onlineTextView, userId);
                 }
-                if (avatarContainer != null && userId != 0) {
-                    ARNiProfileEffects.TapParticlesOverlay tapOverlay = new ARNiProfileEffects.TapParticlesOverlay(context);
-                    frameLayout.addView(tapOverlay, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-                    avatarContainer.setOnTouchListener((v, ev) -> {
-                        if (ev.getAction() == MotionEvent.ACTION_DOWN) {
-                            tapOverlay.burst(v.getX() + ev.getX(), v.getY() + ev.getY(), userId);
-                        }
-                        return false;
-                    });
+                if (userId != 0 && arniTapOverlay[0] == null) {
+                    arniTapOverlay[0] = new ARNiProfileEffects.TapParticlesOverlay(context);
+                    frameLayout.addView(arniTapOverlay[0], LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
                 }
             }, 350);
         }
@@ -5671,6 +5670,11 @@ frameLayout.postDelayed(() -> {
 
             @Override
             public boolean onInterceptTouchEvent(MotionEvent ev) {
+                if (ev.getAction() == MotionEvent.ACTION_DOWN && arniTapOverlay[0] != null && userId != 0) {
+                    int[] loc = new int[2];
+                    arniTapOverlay[0].getLocationOnScreen(loc);
+                    arniTapOverlay[0].burst(ev.getRawX() - loc[0], ev.getRawY() - loc[1], userId);
+                }
                 return (customAvatarProgress == 0 && canvasButton != null && canvasButton.checkTouchEvent(ev)) || super.onInterceptTouchEvent(ev);
             }
 
