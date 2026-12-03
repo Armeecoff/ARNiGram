@@ -193,3 +193,4 @@ public class ARNiEmojiHelper {
 
         message.message = sb.toString();
     }
+]
