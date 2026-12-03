@@ -87,14 +87,60 @@ public class ARNiEmojiHelper {
         return sb.toString();
     }
 
-    public static void decodeIntoMessage(TLRPC.Message message) {
+   public static void decodeIntoMessage(TLRPC.Message message) {
         if (message == null || message.message == null || !message.message.contains(PREFIX)) return;
 
-        StringBuilder sb = new StringBuilder(message.message);
         if (message.entities == null) {
             message.entities = new ArrayList<>();
         }
 
+        // Вырезаем скрытый код ТОЛЬКО у уже отправленных/полученных сообщений.
+        // У локальных (id <= 0 или в процессе отправки) текст не трогаем, иначе на сервер улетит обычный эмодзи.
+        boolean canStrip = message.id > 0 && message.send_state == 0;
+
+        if (!canStrip) {
+            String text = message.message;
+            int searchFrom = 0;
+            while (true) {
+                int start = text.indexOf(PREFIX, searchFrom);
+                if (start == -1) break;
+                int end = text.indexOf(SUFFIX, start + PREFIX.length());
+                if (end == -1) break;
+
+                int blockEnd = end + SUFFIX.length();
+                if (blockEnd < text.length() && text.charAt(blockEnd) == TAIL_GUARD.charAt(0)) {
+                    blockEnd++;
+                }
+
+                String payload = text.substring(start + PREFIX.length(), end);
+                long docId = decodeId(payload);
+
+                if (docId != 0 && start > 0) {
+                    int emojiStart = findEmojiStart(text, start);
+                    int length = blockEnd - emojiStart;
+
+                    boolean alreadyExists = false;
+                    for (TLRPC.MessageEntity e : message.entities) {
+                        if (e instanceof TLRPC.TL_messageEntityCustomEmoji && e.offset == emojiStart) {
+                            alreadyExists = true;
+                            break;
+                        }
+                    }
+
+                    if (!alreadyExists && length > 0) {
+                        TLRPC.TL_messageEntityCustomEmoji entity = new TLRPC.TL_messageEntityCustomEmoji();
+                        entity.offset = emojiStart;
+                        entity.length = length;
+                        entity.document_id = docId;
+                        message.entities.add(entity);
+                    }
+                }
+                searchFrom = blockEnd;
+            }
+            return;
+        }
+
+        StringBuilder sb = new StringBuilder(message.message);
         int searchFrom = 0;
         while (true) {
             int start = sb.indexOf(PREFIX, searchFrom);
@@ -110,11 +156,9 @@ public class ARNiEmojiHelper {
             String payload = sb.substring(start + PREFIX.length(), end);
             long docId = decodeId(payload);
 
-            // Вырезаем невидимый блок из текста, чтобы Telegram увидел чистый эмодзи (emojiOnly)
             int removeLen = blockEnd - start;
             sb.delete(start, blockEnd);
 
-            // Сдвигаем существующие entities после вырезанного участка
             for (TLRPC.MessageEntity e : message.entities) {
                 if (e.offset >= blockEnd) {
                     e.offset -= removeLen;
@@ -149,28 +193,3 @@ public class ARNiEmojiHelper {
 
         message.message = sb.toString();
     }
-
-    private static int findEmojiStart(String text, int beforeIndex) {
-        int i = beforeIndex;
-        while (i > 0) {
-            if (text.charAt(i - 1) == '\uFE0F' || text.charAt(i - 1) == '\u20E3') {
-                i--;
-                continue;
-            }
-            int cp = Character.codePointBefore(text, i);
-            i -= Character.charCount(cp);
-
-            // Модификаторы цвета кожи (Fitzpatrick) и региональные флаги
-            if ((cp >= 0x1F3FB && cp <= 0x1F3FF) || (cp >= 0x1F1E6 && cp <= 0x1F1FF)) {
-                continue;
-            }
-            // Если перед символом стоит склейка ZWJ (\u200D) — идём дальше назад
-            if (i > 0 && text.charAt(i - 1) == '\u200D') {
-                i--;
-                continue;
-            }
-            break;
-        }
-        return Math.max(0, i);
-    }
-}
