@@ -90,87 +90,29 @@ public class ARNiEmojiHelper {
     public static void decodeIntoMessage(TLRPC.Message message) {
         if (message == null || message.message == null || !message.message.contains(PREFIX)) return;
 
+        String text = message.message;
         if (message.entities == null) {
             message.entities = new ArrayList<>();
         }
 
-        // Вырезаем скрытый код ТОЛЬКО у уже отправленных/полученных сообщений.
-        // У локальных (id <= 0 или в процессе отправки) текст не трогаем, иначе на сервер улетит обычный эмодзи.
-        boolean canStrip = message.id > 0 && message.send_state == 0;
-
-        if (!canStrip) {
-            String text = message.message;
-            int searchFrom = 0;
-            while (true) {
-                int start = text.indexOf(PREFIX, searchFrom);
-                if (start == -1) break;
-                int end = text.indexOf(SUFFIX, start + PREFIX.length());
-                if (end == -1) break;
-
-                int blockEnd = end + SUFFIX.length();
-                if (blockEnd < text.length() && text.charAt(blockEnd) == TAIL_GUARD.charAt(0)) {
-                    blockEnd++;
-                }
-
-                String payload = text.substring(start + PREFIX.length(), end);
-                long docId = decodeId(payload);
-
-                if (docId != 0 && start > 0) {
-                    int emojiStart = findEmojiStart(text, start);
-                    int length = blockEnd - emojiStart;
-
-                    boolean alreadyExists = false;
-                    for (TLRPC.MessageEntity e : message.entities) {
-                        if (e instanceof TLRPC.TL_messageEntityCustomEmoji && e.offset == emojiStart) {
-                            alreadyExists = true;
-                            break;
-                        }
-                    }
-
-                    if (!alreadyExists && length > 0) {
-                        TLRPC.TL_messageEntityCustomEmoji entity = new TLRPC.TL_messageEntityCustomEmoji();
-                        entity.offset = emojiStart;
-                        entity.length = length;
-                        entity.document_id = docId;
-                        message.entities.add(entity);
-                    }
-                }
-                searchFrom = blockEnd;
-            }
-            return;
-        }
-
-        StringBuilder sb = new StringBuilder(message.message);
         int searchFrom = 0;
         while (true) {
-            int start = sb.indexOf(PREFIX, searchFrom);
+            int start = text.indexOf(PREFIX, searchFrom);
             if (start == -1) break;
-            int end = sb.indexOf(SUFFIX, start + PREFIX.length());
+            int end = text.indexOf(SUFFIX, start + PREFIX.length());
             if (end == -1) break;
 
             int blockEnd = end + SUFFIX.length();
-            if (blockEnd < sb.length() && sb.charAt(blockEnd) == TAIL_GUARD.charAt(0)) {
+            if (blockEnd < text.length() && text.charAt(blockEnd) == TAIL_GUARD.charAt(0)) {
                 blockEnd++;
             }
 
-            String payload = sb.substring(start + PREFIX.length(), end);
+            String payload = text.substring(start + PREFIX.length(), end);
             long docId = decodeId(payload);
 
-            int removeLen = blockEnd - start;
-            sb.delete(start, blockEnd);
-
-            for (TLRPC.MessageEntity e : message.entities) {
-                if (e.offset >= blockEnd) {
-                    e.offset -= removeLen;
-                } else if (e.offset + e.length > start) {
-                    int overlap = Math.min(removeLen, (e.offset + e.length) - start);
-                    e.length = Math.max(0, e.length - overlap);
-                }
-            }
-
             if (docId != 0 && start > 0) {
-                int emojiStart = findEmojiStart(sb.toString(), start);
-                int length = start - emojiStart;
+                int emojiStart = findEmojiStart(text, start);
+                int length = blockEnd - emojiStart;
 
                 boolean alreadyExists = false;
                 for (TLRPC.MessageEntity e : message.entities) {
@@ -188,10 +130,8 @@ public class ARNiEmojiHelper {
                     message.entities.add(entity);
                 }
             }
-            searchFrom = start;
+            searchFrom = blockEnd;
         }
-
-        message.message = sb.toString();
     }
 
     private static int findEmojiStart(String text, int beforeIndex) {
